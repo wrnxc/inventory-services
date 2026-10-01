@@ -3,13 +3,11 @@ info:
   title: Inventory Service API
   version: 1.0.0
   description: API contract for the inventory service MVP.
-
 servers:
-  - url: http://localhost:8080
-    description: Local dev server
+- url: http://localhost:8080
+  description: Local dev server
 security:
-  - SessionAuth: []
-
+- SessionAuth: []
 paths:
   /health:
     get:
@@ -23,7 +21,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
-
   /api/v1/login:
     post:
       security: []
@@ -60,7 +57,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-
   /api/v1/logout:
     post:
       security: []
@@ -73,7 +69,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SuccessResponse'
-
   /api/v1/me:
     get:
       summary: Get current authenticated user
@@ -91,7 +86,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-
   /api/v1/equipment:
     get:
       summary: List equipment
@@ -133,13 +127,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-
   /api/v1/equipment/{id}:
     put:
       summary: Update equipment
       operationId: updateEquipment
       parameters:
-        - $ref: '#/components/parameters/EquipmentId'
+      - $ref: '#/components/parameters/EquipmentId'
       requestBody:
         required: true
         content:
@@ -169,7 +162,7 @@ paths:
       summary: Delete equipment
       operationId: deleteEquipment
       parameters:
-        - $ref: '#/components/parameters/EquipmentId'
+      - $ref: '#/components/parameters/EquipmentId'
       responses:
         '200':
           description: Equipment deleted
@@ -189,7 +182,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-
   /api/v1/equipment-types:
     get:
       summary: List equipment types
@@ -203,7 +195,6 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/EquipmentType'
-
   /api/v1/import:
     post:
       summary: Import equipment data from CSV
@@ -225,24 +216,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ImportResult'
-
   /api/v1/borrow-requests:
     get:
       summary: List borrow requests
       operationId: listBorrowRequests
       parameters:
-        - name: status
-          in: query
-          schema:
-            type: string
-        - name: equipment_id
-          in: query
-          schema:
-            type: integer
-        - name: borrower_name
-          in: query
-          schema:
-            type: string
+      - name: status
+        in: query
+        schema:
+          type: string
+      - name: equipment_id
+        in: query
+        schema:
+          type: integer
+      - name: borrower_name
+        in: query
+        schema:
+          type: string
       responses:
         '200':
           description: Borrow request list
@@ -292,13 +282,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-
   /api/v1/borrow-requests/{id}:
     get:
       summary: Get borrow request by id
       operationId: getBorrowRequest
       parameters:
-        - $ref: '#/components/parameters/BorrowRequestId'
+      - $ref: '#/components/parameters/BorrowRequestId'
       responses:
         '200':
           description: Borrow request found
@@ -312,13 +301,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-
   /api/v1/borrow-requests/{id}/approve:
     put:
       summary: Approve borrow request
       operationId: approveBorrowRequest
       parameters:
-        - $ref: '#/components/parameters/BorrowRequestId'
+      - $ref: '#/components/parameters/BorrowRequestId'
       responses:
         '200':
           description: Borrow request approved
@@ -344,13 +332,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-
   /api/v1/borrow-requests/{id}/reject:
     put:
       summary: Reject borrow request
       operationId: rejectBorrowRequest
       parameters:
-        - $ref: '#/components/parameters/BorrowRequestId'
+      - $ref: '#/components/parameters/BorrowRequestId'
       responses:
         '200':
           description: Borrow request rejected
@@ -376,13 +363,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-
   /api/v1/borrow-requests/{id}/return:
     post:
       summary: Return borrow request
       operationId: returnBorrowRequest
       parameters:
-        - $ref: '#/components/parameters/BorrowRequestId'
+      - $ref: '#/components/parameters/BorrowRequestId'
       responses:
         '200':
           description: Return requested
@@ -408,13 +394,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-
   /api/v1/borrow-requests/{id}/confirm-return:
     put:
       summary: Confirm return of borrow request
       operationId: confirmReturnBorrowRequest
       parameters:
-        - $ref: '#/components/parameters/BorrowRequestId'
+      - $ref: '#/components/parameters/BorrowRequestId'
       responses:
         '200':
           description: Return confirmed
@@ -440,20 +425,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-
   /api/v1/repair-tickets:
     get:
       summary: List repair tickets
       operationId: listRepairTickets
       parameters:
-        - name: status
-          in: query
-          schema:
-            type: string
-        - name: equipment_id
-          in: query
-          schema:
-            type: integer
+      - name: status
+        in: query
+        schema:
+          type: string
+      - name: equipment_id
+        in: query
+        schema:
+          type: integer
       responses:
         '200':
           description: Repair tickets list
@@ -491,13 +475,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-
   /api/v1/repair-tickets/{id}:
     get:
       summary: Get repair ticket by id
       operationId: getRepairTicket
       parameters:
-        - $ref: '#/components/parameters/RepairTicketId'
+      - $ref: '#/components/parameters/RepairTicketId'
       responses:
         '200':
           description: Repair ticket found
@@ -511,13 +494,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-
   /api/v1/repair-tickets/{id}/status:
     put:
       summary: Update repair ticket status
       operationId: updateRepairTicketStatus
       parameters:
-        - $ref: '#/components/parameters/RepairTicketId'
+      - $ref: '#/components/parameters/RepairTicketId'
       requestBody:
         required: true
         content:
@@ -555,7 +537,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-
   /api/v1/dashboard:
     get:
       summary: Get dashboard KPI data
@@ -567,28 +548,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DashboardResponse'
-
   /api/v1/reports:
     get:
       summary: Get reports
       operationId: getReports
       parameters:
-        - name: type
-          in: query
-          required: true
-          schema:
-            type: string
-            enum: [stock, borrow, return, repair]
-        - name: from
-          in: query
-          schema:
-            type: string
-            format: date
-        - name: to
-          in: query
-          schema:
-            type: string
-            format: date
+      - name: type
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - stock
+          - borrow
+          - return
+          - repair
+      - name: from
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        schema:
+          type: string
+          format: date
       responses:
         '200':
           description: Reports data
@@ -603,7 +587,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-
   /api/v1/activity-logs:
     get:
       summary: List activity logs
@@ -617,7 +600,149 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/ActivityLog'
-
+  /api/v1/users:
+    get:
+      summary: List local users (System Admin only)
+      operationId: listUsers
+      responses:
+        '200':
+          description: User list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ManagedUser'
+        '401':
+          description: Unauthenticated
+          content: &id001
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden for non-System-Admin roles
+          content: *id001
+    post:
+      summary: Create local user (System Admin only)
+      operationId: createUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+      responses:
+        '201':
+          description: User created
+          content: &id002
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedUser'
+        '401':
+          description: Unauthenticated
+          content: *id001
+        '403':
+          description: Forbidden for non-System-Admin roles
+          content: *id001
+        '409':
+          description: Username duplicated
+          content: *id001
+        '422':
+          description: Validation error
+          content: *id001
+  /api/v1/users/{id}:
+    put:
+      summary: Update local user username or role (System Admin only)
+      operationId: updateUser
+      parameters:
+      - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdateRequest'
+      responses:
+        '200':
+          description: User updated
+          content: *id002
+        '401':
+          description: Unauthenticated
+          content: *id001
+        '403':
+          description: Forbidden for non-System-Admin roles
+          content: *id001
+        '404':
+          description: User not found
+          content: *id001
+        '409':
+          description: Username duplicated, self role change, or last active System Admin protection
+          content: *id001
+        '422':
+          description: Validation error
+          content: *id001
+  /api/v1/users/{id}/status:
+    put:
+      summary: Enable or disable local user (System Admin only)
+      operationId: updateUserStatus
+      parameters:
+      - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserStatusUpdateRequest'
+      responses:
+        '200':
+          description: User status updated
+          content: *id002
+        '401':
+          description: Unauthenticated
+          content: *id001
+        '403':
+          description: Forbidden for non-System-Admin roles
+          content: *id001
+        '404':
+          description: User not found
+          content: *id001
+        '409':
+          description: Self disable or last active System Admin protection
+          content: *id001
+        '422':
+          description: Validation error
+          content: *id001
+  /api/v1/users/{id}/password:
+    put:
+      summary: Reset local user password (System Admin only)
+      operationId: resetUserPassword
+      parameters:
+      - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserPasswordResetRequest'
+      responses:
+        '200':
+          description: Password reset
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          description: Unauthenticated
+          content: *id001
+        '403':
+          description: Forbidden for non-System-Admin roles
+          content: *id001
+        '404':
+          description: User not found
+          content: *id001
+        '422':
+          description: Validation error
+          content: *id001
 components:
   parameters:
     EquipmentId:
@@ -638,13 +763,18 @@ components:
       required: true
       schema:
         type: integer
-
+    UserId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
   securitySchemes:
     SessionAuth:
       type: apiKey
       in: cookie
       name: session_token
-      
   schemas:
     LoginRequest:
       type: object
@@ -655,9 +785,8 @@ components:
           type: string
           format: password
       required:
-        - username
-        - password
-
+      - username
+      - password
     AuthUser:
       type: object
       properties:
@@ -668,28 +797,31 @@ components:
         role:
           type: string
           enum:
-            - system_admin
-            - admin
-            - user
+          - system_admin
+          - admin
+          - user
       required:
-        - id
-        - username
-        - role
-
+      - id
+      - username
+      - role
     AuthUserResponse:
       type: object
       properties:
         user:
           $ref: '#/components/schemas/AuthUser'
       required:
-        - user
-
+      - user
     DashboardResponse:
       type: object
-      description: >
+      description: '
+
         System Admin เห็น: total_equipment, equipment_in_use, equipment_under_repair, equipment_below_minimum
+
         Admin เห็น: total_equipment, pending_borrow_requests, pending_return_confirmations, pending_repair_tickets, equipment_below_minimum
+
         User เห็น (scope เฉพาะของตัวเอง): pending_borrow_requests, successful_borrows, under_repair, in_progress_requests
+
+        '
       properties:
         total_equipment:
           type: integer
@@ -719,16 +851,15 @@ components:
         min_quantity:
           type: integer
       required:
-        - id
-        - name
-        - min_quantity
+      - id
+      - name
+      - min_quantity
     HealthResponse:
       type: object
       properties:
         status:
           type: string
           example: ok
-
     ErrorResponse:
       type: object
       properties:
@@ -739,238 +870,182 @@ components:
               type: string
             message:
               type: string
-
     SuccessResponse:
       type: object
       properties:
         success:
           type: boolean
           example: true
-
     Equipment:
       type: object
       properties:
         id:
           type: integer
-
         type_id:
           type: integer
-
         type_name:
           type: string
           description: Equipment type name from equipment_types table
-
         product_name:
           type: string
-
         asset_name:
           type: string
-
         asset_tag:
           type: string
           nullable: true
-
         asset_serial_no:
           type: string
           nullable: true
-
         bar_code:
           type: string
           nullable: true
-
         vendor_name:
           type: string
           nullable: true
-
         location:
           type: string
           nullable: true
-
         assigned_to_department:
           type: string
           nullable: true
-
         site:
           type: string
           nullable: true
-
         asset_no:
           type: string
           nullable: true
-
         budget:
           type: string
           maxLength: 10
           nullable: true
-
         remark:
           type: string
           nullable: true
-
         username:
           type: string
           nullable: true
           description: UserName associated with the equipment record from inventory data
-
         req_no:
           type: string
           nullable: true
-
         status:
           type: string
           enum:
-            - กำลังใช้งาน
-            - ในคลัง
-            - เสียหาย
-            - เลิกใช้งาน
-
+          - กำลังใช้งาน
+          - ในคลัง
+          - เสียหาย
+          - เลิกใช้งาน
         created_at:
           type: string
           format: date-time
-
         updated_at:
           type: string
           format: date-time
-
       required:
-        - id
-        - type_id
-        - type_name
-        - product_name
-        - asset_name
-        - status
-        - created_at
-        - updated_at
-
+      - id
+      - type_id
+      - type_name
+      - product_name
+      - asset_name
+      - status
+      - created_at
+      - updated_at
     EquipmentCreateRequest:
       type: object
       properties:
         type_id:
           type: integer
           minimum: 1
-
         product_name:
           type: string
           minLength: 1
-          pattern: '.*\S.*'
-
+          pattern: .*\\S.*
         asset_name:
           type: string
           minLength: 1
-          pattern: '.*\S.*'
-
+          pattern: .*\\S.*
         asset_tag:
           type: string
-
         asset_serial_no:
           type: string
-
         bar_code:
           type: string
-
         vendor_name:
           type: string
-
         location:
           type: string
-
         assigned_to_department:
           type: string
-
         site:
           type: string
-
         asset_no:
           type: string
-
         budget:
           type: string
           maxLength: 10
-
         remark:
           type: string
-
         username:
           type: string
           description: UserName associated with the equipment record from inventory data
-
         req_no:
           type: string
-
       required:
-        - type_id
-        - product_name
-        - asset_name
-
+      - type_id
+      - product_name
+      - asset_name
     EquipmentUpdateRequest:
       type: object
       properties:
         type_id:
           type: integer
           minimum: 1
-
         product_name:
           type: string
           minLength: 1
-          pattern: '.*\S.*'
-
+          pattern: .*\\S.*
         asset_name:
           type: string
           minLength: 1
-          pattern: '.*\S.*'
-
+          pattern: .*\\S.*
         asset_tag:
           type: string
-
         asset_serial_no:
           type: string
-
         bar_code:
           type: string
-
         vendor_name:
           type: string
-
         location:
           type: string
-
         assigned_to_department:
           type: string
-
         site:
           type: string
-
         asset_no:
           type: string
-
         budget:
           type: string
           maxLength: 10
-
         remark:
           type: string
-
         username:
           type: string
           description: UserName associated with the equipment record from inventory data
-
         req_no:
           type: string
-
         status:
           type: string
           enum:
-            - กำลังใช้งาน
-            - ในคลัง
-            - เสียหาย
-            - เลิกใช้งาน
-
+          - กำลังใช้งาน
+          - ในคลัง
+          - เสียหาย
+          - เลิกใช้งาน
       required:
-        - type_id
-        - product_name
-        - asset_name
-        - status
-
+      - type_id
+      - product_name
+      - asset_name
+      - status
     ImportResult:
       type: object
       properties:
@@ -981,40 +1056,53 @@ components:
         failed:
           type: integer
       required:
-        - total
-        - success
-        - failed
-
+      - total
+      - success
+      - failed
     BorrowRequest:
       properties:
-        id: {type: integer}
-        equipment_id: {type: integer}
-        created_by_user_id: {type: integer}
-        borrower_name: {type: string}
-        borrow_type: {type: string}
-        return_date: {type: string, format: date}
-        status: {type: string}
-        approved_by: {type: integer}
-        returned_at: {type: string, format: date-time}
+        id:
+          type: integer
+        equipment_id:
+          type: integer
+        created_by_user_id:
+          type: integer
+        borrower_name:
+          type: string
+        borrow_type:
+          type: string
+        return_date:
+          type: string
+          format: date
+        status:
+          type: string
+        approved_by:
+          type: integer
+        returned_at:
+          type: string
+          format: date-time
       required:
-        - id
-        - equipment_id
-        - created_by_user_id
-        - borrower_name
-        - borrow_type
-        - status
-
+      - id
+      - equipment_id
+      - created_by_user_id
+      - borrower_name
+      - borrow_type
+      - status
     BorrowRequestCreateRequest:
       properties:
-        equipment_id: {type: integer}
-        borrow_type: {type: string}
-        return_date: {type: string, format: date}
-        borrower_name: {type: string}
+        equipment_id:
+          type: integer
+        borrow_type:
+          type: string
+        return_date:
+          type: string
+          format: date
+        borrower_name:
+          type: string
       required:
-        - equipment_id
-        - borrow_type
-        - borrower_name
-
+      - equipment_id
+      - borrow_type
+      - borrower_name
     RepairTicket:
       type: object
       properties:
@@ -1037,11 +1125,10 @@ components:
           type: string
           format: date-time
       required:
-        - id
-        - equipment_id
-        - reporter_id
-        - status
-
+      - id
+      - equipment_id
+      - reporter_id
+      - status
     RepairTicketCreateRequest:
       type: object
       properties:
@@ -1052,18 +1139,16 @@ components:
         urgency:
           type: string
       required:
-        - equipment_id
-        - issue_description
-        - urgency
-
+      - equipment_id
+      - issue_description
+      - urgency
     RepairTicketStatusUpdateRequest:
       type: object
       properties:
         status:
           type: string
       required:
-        - status
-
+      - status
     ActivityLog:
       type: object
       properties:
@@ -1083,9 +1168,84 @@ components:
           type: string
           format: date-time
       required:
-        - id
-        - user_id
-        - action
-        - resource_type
-        - resource_id
-        - created_at
+      - id
+      - user_id
+      - action
+      - resource_type
+      - resource_id
+      - created_at
+    ManagedUser:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        role:
+          type: string
+          enum: &id003
+          - system_admin
+          - admin
+          - user
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - username
+      - role
+      - is_active
+      - created_at
+      - updated_at
+    UserCreateRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+        password:
+          type: string
+          format: password
+          minLength: 1
+        role:
+          type: string
+          enum: *id003
+      required:
+      - username
+      - password
+      - role
+    UserUpdateRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+        role:
+          type: string
+          enum: *id003
+      required:
+      - username
+      - role
+    UserStatusUpdateRequest:
+      type: object
+      properties:
+        is_active:
+          type: boolean
+      required:
+      - is_active
+    UserPasswordResetRequest:
+      type: object
+      properties:
+        password:
+          type: string
+          format: password
+          minLength: 1
+      required:
+      - password
