@@ -1,26 +1,9 @@
-import React, {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
-
+import React, {useCallback,useEffect,useRef,useState,} from 'react';
 import { useNavigate } from 'react-router-dom';
-
-import {
-  ArrowUpTrayIcon,
-  XMarkIcon,
-} from '@heroicons/react/24/outline';
-
-import {
-  getImportHistory,
-  importEquipment,
-  previewImportEquipment,
-} from '../api/importClient';
-
+import {ArrowUpTrayIcon,XMarkIcon,} from '@heroicons/react/24/outline';
+import {getImportHistory,importEquipment, previewImportEquipment,} from '../api/importClient';
 import ConfirmModal from '../components/modal/ConfirmModal';
 import ResponseModal from '../components/modal/ResponseModal';
-
 import ImportPreviewTable from '../components/table/ImportPreviewTable';
 import ImportHistoryTable from '../components/table/ImportHistoryTable';
 

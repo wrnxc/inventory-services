@@ -37,6 +37,10 @@ export async function listBorrowRequests(params = {}) {
   return request(`/borrow-requests${suffix}`);
 }
 
+export async function getNextBorrowRequestNo() {
+  return request('/borrow-requests/next-request-no');
+}
+
 export async function createBorrowRequest(payload) {
   return request('/borrow-requests', {
     method: 'POST',
@@ -45,25 +49,17 @@ export async function createBorrowRequest(payload) {
 }
 
 export async function approveBorrowRequest(id) {
-  return request(`/borrow-requests/${id}/approve`, {
-    method: 'PUT',
-  });
+  return request(`/borrow-requests/${id}/approve`, { method: 'PUT' });
 }
 
 export async function rejectBorrowRequest(id) {
-  return request(`/borrow-requests/${id}/reject`, {
-    method: 'PUT',
-  });
+  return request(`/borrow-requests/${id}/reject`, { method: 'PUT' });
 }
 
 export async function returnBorrowRequest(id) {
-  return request(`/borrow-requests/${id}/return`, {
-    method: 'POST',
-  });
+  return request(`/borrow-requests/${id}/return`, { method: 'POST' });
 }
 
 export async function confirmReturnBorrowRequest(id) {
-  return request(`/borrow-requests/${id}/confirm-return`, {
-    method: 'PUT',
-  });
+  return request(`/borrow-requests/${id}/confirm-return`, { method: 'PUT' });
 }

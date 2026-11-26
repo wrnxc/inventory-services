@@ -17,7 +17,7 @@
 - สำหรับคำขอเบิก: มีเฉพาะ Role "User" (helpdesk) เท่านั้นที่สร้างคำขอเบิกได้ ระบบบันทึก created_by_user_id จาก authenticated context เสมอ (คือ helpdesk ผู้กรอกฟอร์ม); ผู้ครอบครองอุปกรณ์จริง (borrower_name) เป็น free-text ที่ helpdesk กรอกแทนพนักงานแผนกอื่น ไม่ใช่ user account ในระบบ; Admin/System Admin ไม่มีสิทธิ์สร้างคำขอเบิก มีหน้าที่แค่อนุมัติ/ปฏิเสธ
 - State machine ของ borrow request ใช้สถานะต่อไปนี้: `pending_approval` → `approved` → `pending_return_confirmation` → `returned`; รองรับ `rejected` และ `overdue` เป็นสถานะเพิ่มเติม โดย transition ที่อนุญาตคือ pending_approval → approved/rejected, approved → pending_return_confirmation/overdue, pending_return_confirmation → returned
 - เมื่อคำขออยู่ในสถานะ terminal เช่น `rejected` หรือ `returned` สามารถสร้างคำขอใหม่สำหรับอุปกรณ์เดิมได้อีกครั้ง; ในขณะที่อยู่ในสถานะ `pending_approval`, `approved`, `pending_return_confirmation`, `overdue` จะห้ามสร้างคำขอใหม่ซ้ำสำหรับอุปกรณ์เดียวกัน
-- สำหรับ repair ticket ใช้ enum สถานะ `pending`, `in_progress`, `completed`, `failed` โดย `completed` ทำให้อุปกรณ์กลับเป็น `in_stock` และ `failed` ทำให้อุปกรณ์เป็น `decommissioned`
+- สำหรับ repair ticket ใช้สถานะภาษาไทยตาม Repair workflow ด้านท้ายเอกสาร
 - Overdue detection สำหรับ MVP จะคำนวณเป็น derived status จากคำขอที่เป็น temporary borrow และอยู่ในสถานะ `approved` โดยถ้า current_date > return_date จะถือว่าเป็น `overdue` เมื่อเรียก query/dashboard/report; ไม่ต้องสร้าง background job ใน MVP
 - สำหรับ import endpoint ให้ใช้ไฟล์ CSV ใน MVP พร้อม header row และกฎ validation/duplicate ที่ต้องรายงานผลสรุปเป็น `total`, `success`, `failed` ใน response
 - ค่า "ระดับขั้นต่ำ" (minimum quantity) ต่ออุปกรณ์แต่ละประเภทใน MVP นี้เป็นค่า hardcode/seed ไว้ในฐานข้อมูลตายตัว ไม่มี endpoint หรือ UI สำหรับแก้ไขค่านี้ — Admin/System Admin ที่ต้องการเปลี่ยนค่าต้องแก้ผ่าน migration/seed script โดยตรง (deferred เป็น backlog หลัง MVP)
@@ -76,12 +76,7 @@ AC-7: แจ้งซ่อมอุปกรณ์
 POST แจ้งซ่อม (equipment_id, issue_description, urgency) → ตอบ 201, สร้าง repair ticket สถานะ "รอตรวจสอบ", อุปกรณ์เปลี่ยนเป็น "เสียหาย"
 แจ้งซ่อมอุปกรณ์ที่ไม่มีอยู่จริง → ตอบ 404 EQUIPMENT_NOT_FOUND
 แจ้งซ่อมอุปกรณ์ที่สถานะเป็น "เลิกใช้งาน" อยู่แล้ว → ตอบ 409 EQUIPMENT_DECOMMISSIONED
-AC-8: Admin/System Admin อัปเดตสถานะซ่อมจนเสร็จ
-PUT อัปเดตสถานะ repair ticket → ตอบ 200
-ส่งสถานะที่ไม่อยู่ใน enum (pending/in_progress/completed/failed) → ตอบ 422 INVALID_STATUS
-เมื่อสถานะเป็น "ซ่อมเสร็จ" → อุปกรณ์กลับเป็น "ในคลัง" อัตโนมัติ
-เมื่อสถานะเป็น "ซ่อมไม่ได้" → อุปกรณ์เปลี่ยนเป็น "เลิกใช้งาน" อัตโนมัติ (terminal, ไม่นับในคลังอีก)
-อัปเดตสถานะของ ticket ที่อยู่ terminal state (ซ่อมเสร็จ/ซ่อมไม่ได้) ไปแล้ว → ตอบ 409 REPAIR_TICKET_ALREADY_CLOSED
+AC-8: Admin/System Admin อัปเดตตาม Repair workflow ด้านท้ายเอกสาร; ห้ามข้ามขั้น; สถานะผิดตอบ 422 และ transition ผิดตอบ 409; อุปกรณ์กลับสู่สถานะที่ถูกต้องเมื่อยืนยันส่งคืนหรือเลิกใช้งานเท่านั้น
 AC-9: ทุก action ต้องบันทึกลง activity_logs
 เบิก/ปฏิเสธ/คืน/อนุมัติ/แจ้งซ่อม/อัปเดตซ่อม/นำเข้า/เพิ่ม-ลบ-แก้ไขอุปกรณ์ ทุกอย่างต้อง insert แถวใหม่ใน activity_logs พร้อม user_id ผู้ทำ
 activity_logs ต้องเก็บอย่างน้อย user_id, action, resource_type, resource_id, metadata, created_at
@@ -129,7 +124,7 @@ GET  /api/v1/repair-tickets?status=&equipment_id=        → 200 [{id, equipment
 GET  /api/v1/repair-tickets/{id}                 → 200 | 404
 POST /api/v1/repair-tickets {equipment_id, issue_description, urgency}
 → 201 | 404 EQUIPMENT_NOT_FOUND | 409 EQUIPMENT_DECOMMISSIONED
-PUT  /api/v1/repair-tickets/{id}/status {status} → 200 | 404 | 422 INVALID_STATUS | 409 REPAIR_TICKET_ALREADY_CLOSED  (Admin/System Admin เท่านั้น)
+PUT  /api/v1/repair-tickets/{id}/status {status, warranty_status?, repair_type?, repair_provider?, repair_note?} → 200 | 404 | 422 INVALID_STATUS | 409 REPAIR_TICKET_ALREADY_CLOSED  (Admin/System Admin เท่านั้น)
 GET  /api/v1/users                                  → 200 | 401 | 403 FORBIDDEN (System Admin เท่านั้น)
 POST /api/v1/users {username, password, role}
 → 201 | 401 | 403 FORBIDDEN | 409 USERNAME_DUPLICATED | 422 (System Admin เท่านั้น)
@@ -254,9 +249,17 @@ issue TEXT NOT NULL,
 
 remark TEXT,
 
+borrow_record_id INTEGER REFERENCES borrow_records(id),
+warranty_status TEXT,
+repair_type TEXT,
+repair_provider TEXT,
+repair_note TEXT,
+inspected_at TIMESTAMPTZ,
+repaired_at TIMESTAMPTZ,
+returned_at TIMESTAMPTZ,
 status VARCHAR(20) NOT NULL DEFAULT 'ส่งซ่อม'
 
-    CHECK (status IN ('ส่งซ่อม', 'กำลังซ่อม', 'ซ่อมเสร็จ', 'ซ่อมไม่ได้')),
+    CHECK (status IN ('ส่งซ่อม', 'กำลังซ่อม', 'รอส่งคืน', 'ส่งคืนแล้ว', 'รอพิจารณาเลิกใช้งาน', 'ซ่อมไม่ได้', 'ซ่อมเสร็จ')),
 
 created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
 
@@ -271,3 +274,14 @@ CREATE TABLE IF NOT EXISTS activity_logs (
   metadata      JSONB,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+## Repair workflow (ร่างรออนุมัติ)
+- User สร้างรายการสถานะ `ส่งซ่อม` (UI รอตรวจสอบ); อุปกรณ์เสียหาย; ห้ามงานซ่อมซ้ำที่ยังเปิดอยู่
+- Admin/System Admin ตรวจสอบประกันด้วยตนเอง: อยู่ในประกัน → ภายนอก, หมดประกัน → ภายใน; บันทึกผู้ให้บริการและหมายเหตุได้
+- ส่งซ่อม → กำลังซ่อม → รอส่งคืน → ส่งคืนแล้ว; หรือ กำลังซ่อม → รอพิจารณาเลิกใช้งาน → ซ่อมไม่ได้
+- ซ่อมเสร็จ เป็น terminal ของข้อมูลเก่า ไม่แปลงประวัติ; งานกำลังซ่อมเก่าที่ไม่ทราบประกันต้องบันทึกผลก่อนปิดงาน
+- ส่งคืนแล้ว: หากรายการเบิกเดิมยังอนุมัติ/เกินกำหนดคืน ให้กำลังใช้งาน; หากไม่มีรายการเบิกค้าง ให้ในคลัง; หากรอตรวจรับคืน ให้ยืนยันรับคืนก่อนปิดงานซ่อม
+- การยืนยันรับคืนจากระบบเบิกต้องไม่เปลี่ยนอุปกรณ์ที่ยังซ่อมเป็นในคลัง; การอนุมัติเบิกต้องไม่อนุมัติอุปกรณ์เสียหาย
+- ใช้ transaction และ constraint ป้องกันข้อมูลขัดกัน; บันทึก Activity Log ทุก transition; ไม่เพิ่ม Notification
+- API เดิม PUT /api/v1/repair-tickets/{id}/status; เพิ่ม warranty_status, repair_type, repair_provider, repair_note; 422 ข้อมูลไม่ถูกต้อง, 409 ข้ามขั้น/ปิดงานแล้ว/ซ้ำ
+- Migration เพิ่ม borrow_record_id (nullable FK), warranty_status, repair_type, repair_provider, repair_note, inspected_at, repaired_at, returned_at; ไม่ลบข้อมูลเดิม; ตรวจงานซ้ำก่อนสร้าง partial unique index

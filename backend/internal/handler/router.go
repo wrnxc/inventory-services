@@ -24,7 +24,6 @@ func NewRouter(db *sql.DB) *gin.Engine {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
 
-	// login/logout อยู่นอก group ที่ต้อง auth (ยังไม่มี session ตอนเรียก)
 	router.POST("/api/v1/login", LoginHandler(db))
 	router.POST("/api/v1/logout", LogoutHandler(db))
 
@@ -42,13 +41,16 @@ func NewRouter(db *sql.DB) *gin.Engine {
 		api.GET("/reports", ReportsHandler(db))
 		api.PUT("/equipment/:id", UpdateEquipmentHandler(db))
 		api.DELETE("/equipment/:id", DeleteEquipmentHandler(db))
+
 		api.GET("/borrow-requests", ListBorrowRequestsHandler(db))
+		api.GET("/borrow-requests/next-request-no", GetNextBorrowRequestNoHandler(db))
 		api.GET("/borrow-requests/:id", GetBorrowRequestHandler(db))
 		api.POST("/borrow-requests", CreateBorrowRequestHandler(db))
 		api.PUT("/borrow-requests/:id/approve", ApproveBorrowRequestHandler(db))
 		api.PUT("/borrow-requests/:id/reject", RejectBorrowRequestHandler(db))
 		api.POST("/borrow-requests/:id/return", ReturnBorrowRequestHandler(db))
 		api.PUT("/borrow-requests/:id/confirm-return", ConfirmReturnBorrowRequestHandler(db))
+
 		api.GET("/repair-tickets", ListRepairTicketsHandler(db))
 		api.POST("/repair-tickets", CreateRepairTicketHandler(db))
 		api.GET("/repair-tickets/:id", GetRepairTicketHandler(db))

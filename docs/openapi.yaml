@@ -470,7 +470,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Equipment decommissioned
+          description: Equipment decommissioned or active repair already exists
           content:
             application/json:
               schema:
@@ -526,7 +526,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Repair ticket already closed
+          description: Repair ticket already closed or invalid transition
           content:
             application/json:
               schema:
@@ -1118,12 +1118,48 @@ components:
           type: string
         status:
           type: string
+          enum: ['ส่งซ่อม', 'กำลังซ่อม', 'รอส่งคืน', 'ส่งคืนแล้ว', 'รอพิจารณาเลิกใช้งาน', 'ซ่อมไม่ได้', 'ซ่อมเสร็จ']
         created_at:
           type: string
           format: date-time
         updated_at:
           type: string
           format: date-time
+        warranty_status:
+          type: string
+          nullable: true
+          enum:
+          - อยู่ในประกัน
+          - หมดประกัน
+          - null
+        repair_type:
+          type: string
+          nullable: true
+          enum:
+          - ภายใน
+          - ภายนอก
+          - null
+        repair_provider:
+          type: string
+          nullable: true
+        repair_note:
+          type: string
+          nullable: true
+        borrow_record_id:
+          type: integer
+          nullable: true
+        inspected_at:
+          type: string
+          format: date-time
+          nullable: true
+        repaired_at:
+          type: string
+          format: date-time
+          nullable: true
+        returned_at:
+          type: string
+          format: date-time
+          nullable: true
       required:
       - id
       - equipment_id
@@ -1147,6 +1183,27 @@ components:
       properties:
         status:
           type: string
+          enum: ['กำลังซ่อม', 'รอส่งคืน', 'ส่งคืนแล้ว', 'รอพิจารณาเลิกใช้งาน', 'ซ่อมไม่ได้']
+        warranty_status:
+          type: string
+          nullable: true
+          enum:
+          - อยู่ในประกัน
+          - หมดประกัน
+          - null
+        repair_type:
+          type: string
+          nullable: true
+          enum:
+          - ภายใน
+          - ภายนอก
+          - null
+        repair_provider:
+          type: string
+          nullable: true
+        repair_note:
+          type: string
+          nullable: true
       required:
       - status
     ActivityLog:
@@ -1156,6 +1213,13 @@ components:
           type: integer
         user_id:
           type: integer
+        username:
+          type: string
+          description: Current username of the activity actor
+        role:
+          type: string
+          description: Current role of the activity actor
+          enum: [system_admin, admin, user, ""]
         action:
           type: string
         resource_type:

@@ -4,10 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"github.com/wrnxc/inventory-service/internal/repo"
 	"strings"
 	"time"
-
-	"github.com/wrnxc/inventory-service/internal/repo"
 )
 
 type RepairTicketInput struct {
@@ -15,23 +14,44 @@ type RepairTicketInput struct {
 	IssueDescription string
 	Urgency          string
 }
-
 type RepairTicket struct {
-	ID               int       `json:"id"`
-	EquipmentID      int       `json:"equipment_id"`
-	ReporterID       int       `json:"reporter_id"`
-	IssueDescription string    `json:"issue_description"`
-	Urgency          string    `json:"urgency"`
-	Status           string    `json:"status"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	ID               int        `json:"id"`
+	EquipmentID      int        `json:"equipment_id"`
+	ReporterID       int        `json:"reporter_id"`
+	IssueDescription string     `json:"issue_description"`
+	Urgency          string     `json:"urgency"`
+	Status           string     `json:"status"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+	WarrantyStatus   *string    `json:"warranty_status"`
+	RepairType       *string    `json:"repair_type"`
+	RepairProvider   *string    `json:"repair_provider"`
+	RepairNote       *string    `json:"repair_note"`
+	BorrowRecordID   *int64     `json:"borrow_record_id"`
+	InspectedAt      *time.Time `json:"inspected_at"`
+	RepairedAt       *time.Time `json:"repaired_at"`
+	ReturnedAt       *time.Time `json:"returned_at"`
 }
 
-var validRepairTicketStatuses = map[string]bool{
-	"ส่งซ่อม":     true,
-	"กำลังซ่อม":   true,
-	"ซ่อมเสร็จ":   true,
-	"ซ่อมไม่ได้":   true,
+var validRepairTicketStatuses = map[string]bool{"กำลังซ่อม": true, "รอส่งคืน": true, "ส่งคืนแล้ว": true, "รอพิจารณาเลิกใช้งาน": true, "ซ่อมไม่ได้": true}
+
+func repairString(v sql.NullString) *string {
+	if !v.Valid {
+		return nil
+	}
+	return &v.String
+}
+func repairTime(v sql.NullTime) *time.Time {
+	if !v.Valid {
+		return nil
+	}
+	return &v.Time
+}
+func repairID(v sql.NullInt64) *int64 {
+	if !v.Valid {
+		return nil
+	}
+	return &v.Int64
 }
 
 func validateRepairTicketInput(input RepairTicketInput) error {
@@ -46,23 +66,12 @@ func validateRepairTicketInput(input RepairTicketInput) error {
 	}
 	return nil
 }
-
 func fromRepoRepairTicket(item *repo.RepairTicket) *RepairTicket {
 	if item == nil {
 		return nil
 	}
-	return &RepairTicket{
-		ID:               item.ID,
-		EquipmentID:      item.EquipmentID,
-		ReporterID:       item.ReporterID,
-		IssueDescription: item.Issue,
-		Urgency:          item.Urgency,
-		Status:           item.Status,
-		CreatedAt:        item.CreatedAt,
-		UpdatedAt:        item.UpdatedAt,
-	}
+	return &RepairTicket{ID: item.ID, EquipmentID: item.EquipmentID, ReporterID: item.ReporterID, IssueDescription: item.Issue, Urgency: item.Urgency, Status: item.Status, CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt, WarrantyStatus: repairString(item.WarrantyStatus), RepairType: repairString(item.RepairType), RepairProvider: repairString(item.RepairProvider), RepairNote: repairString(item.RepairNote), BorrowRecordID: repairID(item.BorrowRecordID), InspectedAt: repairTime(item.InspectedAt), RepairedAt: repairTime(item.RepairedAt), ReturnedAt: repairTime(item.ReturnedAt)}
 }
-
 func CreateRepairTicket(ctx context.Context, db *sql.DB, actorUserID int, role string, input RepairTicketInput) (*RepairTicket, error) {
 	if role != "user" {
 		return nil, NewAppError(403, "FORBIDDEN", "only user can create repair tickets")
@@ -70,7 +79,6 @@ func CreateRepairTicket(ctx context.Context, db *sql.DB, actorUserID int, role s
 	if err := validateRepairTicketInput(input); err != nil {
 		return nil, err
 	}
-
 	var equipmentStatus string
 	if err := db.QueryRowContext(ctx, `SELECT status FROM equipment WHERE id = $1`, input.EquipmentID).Scan(&equipmentStatus); err != nil {
 		if err == sql.ErrNoRows {
@@ -81,27 +89,20 @@ func CreateRepairTicket(ctx context.Context, db *sql.DB, actorUserID int, role s
 	if equipmentStatus == "เลิกใช้งาน" {
 		return nil, NewAppError(409, "EQUIPMENT_DECOMMISSIONED", "equipment is decommissioned")
 	}
-
 	created, err := repo.InsertRepairTicket(ctx, db, input.EquipmentID, actorUserID, input.IssueDescription, input.Urgency)
 	if err != nil {
+		switch err {
+		case repo.ErrRepairConflict:
+			return nil, NewAppError(409, "REPAIR_CONFLICT", "active repair exists")
+		case repo.ErrEquipmentDecommissioned:
+			return nil, NewAppError(409, "EQUIPMENT_DECOMMISSIONED", "equipment is decommissioned")
+		case sql.ErrNoRows:
+			return nil, NewAppError(404, "EQUIPMENT_NOT_FOUND", "equipment not found")
+		}
 		return nil, err
 	}
-
-	if _, err := db.ExecContext(ctx, `UPDATE equipment SET status = 'เสียหาย', updated_at = NOW() WHERE id = $1`, input.EquipmentID); err != nil {
-		return nil, err
-	}
-
-	if err := RecordActivityLog(ctx, db, actorUserID, "created", "repair", created.ID, map[string]any{
-		"equipment_id":      created.EquipmentID,
-		"issue_description": created.Issue,
-		"urgency":           created.Urgency,
-	}); err != nil {
-		return nil, err
-	}
-
 	return fromRepoRepairTicket(created), nil
 }
-
 func ListRepairTickets(ctx context.Context, db *sql.DB, status string, equipmentID *int) ([]RepairTicket, error) {
 	rows, err := repo.ListRepairTickets(ctx, db, status, equipmentID)
 	if err != nil {
@@ -113,7 +114,6 @@ func ListRepairTickets(ctx context.Context, db *sql.DB, status string, equipment
 	}
 	return items, nil
 }
-
 func GetRepairTicket(ctx context.Context, db *sql.DB, id int) (*RepairTicket, error) {
 	item, err := repo.GetRepairTicketByID(ctx, db, id)
 	if err != nil {
@@ -124,37 +124,30 @@ func GetRepairTicket(ctx context.Context, db *sql.DB, id int) (*RepairTicket, er
 	}
 	return fromRepoRepairTicket(item), nil
 }
-
-func UpdateRepairTicketStatus(ctx context.Context, db *sql.DB, actorUserID int, role string, id int, newStatus string) (*RepairTicket, error) {
+func UpdateRepairTicketStatus(ctx context.Context, db *sql.DB, actorUserID int, role string, id int, update repo.RepairUpdate) (*RepairTicket, error) {
 	if role != "admin" && role != "system_admin" {
 		return nil, NewAppError(403, "FORBIDDEN", "only admin or system admin can update repair ticket status")
 	}
-	if !validRepairTicketStatuses[newStatus] {
+	if !validRepairTicketStatuses[update.Status] {
 		return nil, NewAppError(422, "INVALID_STATUS", "invalid repair ticket status")
 	}
-
-	item, err := repo.UpdateRepairTicketStatus(ctx, db, id, newStatus)
+	item, err := repo.UpdateRepairTicketStatus(ctx, db, id, actorUserID, update)
 	if err != nil {
 		switch err {
 		case repo.ErrRepairTicketNotFound:
 			return nil, NewAppError(404, "REPAIR_TICKET_NOT_FOUND", "repair ticket not found")
+		case repo.ErrRepairValidation:
+			return nil, NewAppError(422, "VALIDATION_ERROR", "invalid warranty or repair type")
+		case repo.ErrRepairConflict:
+			return nil, NewAppError(409, "REPAIR_CONFLICT", "invalid transition")
 		case repo.ErrRepairTicketAlreadyClosed:
 			return nil, NewAppError(409, "REPAIR_TICKET_ALREADY_CLOSED", "repair ticket is already closed")
 		default:
 			return nil, err
 		}
 	}
-
-	if err := RecordActivityLog(ctx, db, actorUserID, "status_updated", "repair", item.ID, map[string]any{
-		"equipment_id": item.EquipmentID,
-		"status":       item.Status,
-	}); err != nil {
-		return nil, err
-	}
-
 	return fromRepoRepairTicket(item), nil
 }
-
 func ListActivityLogs(ctx context.Context, db *sql.DB) ([]ActivityLog, error) {
 	rows, err := repo.ListActivityLogs(ctx, db)
 	if err != nil {
@@ -168,15 +161,7 @@ func ListActivityLogs(ctx context.Context, db *sql.DB) ([]ActivityLog, error) {
 				return nil, err
 			}
 		}
-		items = append(items, ActivityLog{
-			ID:           row.ID,
-			UserID:       row.UserID,
-			Action:       row.Action,
-			ResourceType: row.ResourceType,
-			ResourceID:   row.ResourceID,
-			Metadata:     meta,
-			CreatedAt:    row.CreatedAt,
-		})
+		items = append(items, ActivityLog{ID: row.ID, UserID: row.UserID, Username: row.Username, Role: row.Role, Action: row.Action, ResourceType: row.ResourceType, ResourceID: row.ResourceID, Metadata: meta, CreatedAt: row.CreatedAt})
 	}
 	return items, nil
 }
@@ -184,6 +169,8 @@ func ListActivityLogs(ctx context.Context, db *sql.DB) ([]ActivityLog, error) {
 type ActivityLog struct {
 	ID           int            `json:"id"`
 	UserID       int            `json:"user_id"`
+	Username     string         `json:"username"`
+	Role         string         `json:"role"`
 	Action       string         `json:"action"`
 	ResourceType string         `json:"resource_type"`
 	ResourceID   int            `json:"resource_id"`

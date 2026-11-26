@@ -29,21 +29,18 @@ function EquipmentPage({
   const [status, setStatus] = useState(initialState);
 
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] =
-    useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
 
   const [modalMode, setModalMode] = useState(null);
   // 'add' | 'edit' | 'view'
 
-  const [selectedItem, setSelectedItem] =
-    useState(null);
+  const [selectedItem, setSelectedItem] = useState(null);
 
-  const [deleteTarget, setDeleteTarget] =
-    useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] =
-    useState('');
+  const [deleteError, setDeleteError] = useState('');
 
   const [message, setMessage] = useState('');
 
@@ -65,22 +62,13 @@ function EquipmentPage({
 
       const data = await listEquipment();
 
-      const items = Array.isArray(data)
-        ? data
-        : [];
+      const items = Array.isArray(data) ? data : [];
 
       setEquipment(items);
 
-      setStatus(
-        items.length > 0
-          ? 'success'
-          : 'empty'
-      );
+      setStatus(items.length > 0 ? 'success' : 'empty');
     } catch (error) {
-      console.error(
-        'Unable to load equipment:',
-        error
-      );
+      console.error('Unable to load equipment:', error);
 
       setStatus('error');
     }
@@ -95,38 +83,56 @@ function EquipmentPage({
   }, [initialState, loadEquipment]);
 
   // --------------------------------------------------
+  // Category options (สร้างจากข้อมูลจริง)
+  // --------------------------------------------------
+
+  const categoryOptions = useMemo(() => {
+    const counts = {};
+
+    equipment.forEach((item) => {
+      const name = item.type_name || 'อื่น ๆ';
+      counts[name] = (counts[name] || 0) + 1;
+    });
+
+    return Object.entries(counts)
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count);
+  }, [equipment]);
+
+  // --------------------------------------------------
   // Search + filter
   // --------------------------------------------------
 
   const filteredEquipment = useMemo(() => {
-    const keyword = search
-      .trim()
-      .toLowerCase();
+    const keyword = search.trim().toLowerCase();
 
     return equipment.filter((item) => {
       const matchesSearch =
         keyword === '' ||
-        String(item.id ?? '')
-          .toLowerCase()
-          .includes(keyword) ||
-        String(item.asset_name ?? '')
-          .toLowerCase()
-          .includes(keyword) ||
-        String(item.asset_serial_no ?? '')
-          .toLowerCase()
-          .includes(keyword);
+        [
+          item.id,
+          item.asset_name,
+          item.product_name,
+          item.asset_tag,
+          item.asset_serial_no,
+          item.username,
+          item.location,
+          item.site,
+          item.assigned_to_department,
+        ].some((value) =>
+          String(value ?? '').toLowerCase().includes(keyword)
+        );
 
       const matchesStatus =
-        statusFilter === 'all' ||
-        item.status === statusFilter;
+        statusFilter === 'all' || item.status === statusFilter;
 
-      return matchesSearch && matchesStatus;
+      const matchesCategory =
+        categoryFilter === 'all' ||
+        (item.type_name || 'อื่น ๆ') === categoryFilter;
+
+      return matchesSearch && matchesStatus && matchesCategory;
     });
-  }, [
-    equipment,
-    search,
-    statusFilter,
-  ]);
+  }, [equipment, search, statusFilter, categoryFilter]);
 
   // --------------------------------------------------
   // Message
@@ -145,28 +151,18 @@ function EquipmentPage({
   // --------------------------------------------------
 
   async function handleFormSubmit(payload) {
-    if (
-      modalMode === 'edit' &&
-      selectedItem
-    ) {
-      await updateEquipment(
-        selectedItem.id,
-        payload
-      );
+    if (modalMode === 'edit' && selectedItem) {
+      await updateEquipment(selectedItem.id, payload);
 
       await loadEquipment();
 
-      showMessage(
-        'แก้ไขข้อมูลอุปกรณ์เรียบร้อยแล้ว'
-      );
+      showMessage('แก้ไขข้อมูลอุปกรณ์เรียบร้อยแล้ว');
     } else {
       await createEquipment(payload);
 
       await loadEquipment();
 
-      showMessage(
-        'เพิ่มอุปกรณ์เรียบร้อยแล้ว'
-      );
+      showMessage('เพิ่มอุปกรณ์เรียบร้อยแล้ว');
     }
 
     setModalMode(null);
@@ -186,22 +182,15 @@ function EquipmentPage({
       setDeleting(true);
       setDeleteError('');
 
-      await deleteEquipment(
-        deleteTarget.id
-      );
+      await deleteEquipment(deleteTarget.id);
 
       await loadEquipment();
 
-      showMessage(
-        'ลบอุปกรณ์เรียบร้อยแล้ว'
-      );
+      showMessage('ลบอุปกรณ์เรียบร้อยแล้ว');
 
       setDeleteTarget(null);
     } catch (error) {
-      setDeleteError(
-        error?.message ||
-          'ไม่สามารถลบอุปกรณ์ได้'
-      );
+      setDeleteError(error?.message || 'ไม่สามารถลบอุปกรณ์ได้');
     } finally {
       setDeleting(false);
     }
@@ -244,21 +233,16 @@ function EquipmentPage({
       </div>
     );
   }
+
   return (
     <div className="min-h-screen bg-zinc-100 text-zinc-800">
       <main className="p-6">
         {/* ใช้สำหรับ compatibility กับ test */}
-        <h1 className="sr-only">
-          Equipment Management
-        </h1>
+        <h1 className="sr-only">Equipment Management</h1>
 
-        <h2 className="sr-only">
-          Create Equipment
-        </h2>
+        <h2 className="sr-only">Create Equipment</h2>
 
-        <h2 className="sr-only">
-          Edit Equipment
-        </h2>
+        <h2 className="sr-only">Edit Equipment</h2>
 
         <section className="rounded-xl border border-zinc-200 bg-white p-5">
           {/* Header */}
@@ -274,8 +258,7 @@ function EquipmentPage({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {/* Add button:
-                เฉพาะ admin / system_admin */}
+              {/* Add button: เฉพาะ admin / system_admin */}
               {canManageEquipment && (
                 <button
                   type="button"
@@ -294,54 +277,79 @@ function EquipmentPage({
           </div>
 
           {/* Search + Filter */}
-          <div className="mb-4 flex flex-wrap gap-2">
-            {/* Search */}
+          <div className="mb-3 flex flex-wrap items-center gap-2">
             <div className="relative min-w-[240px] flex-1">
               <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
 
               <input
                 type="text"
                 value={search}
-                onChange={(event) =>
-                  setSearch(
-                    event.target.value
-                  )
-                }
-                placeholder="ค้นหารหัส ชื่อ หรือ Serial Number"
-                className="h-9 w-full rounded-lg border border-zinc-200 bg-white pl-9 pr-3 text-sm outline-none transition placeholder:text-zinc-400 focus:border-zinc-400"
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="ค้นหารหัส Asset Name, รุ่นสินค้า, หรือ Serial"
+                className="h-10 w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-sm outline-none transition placeholder:text-zinc-400 focus:border-zinc-400"
               />
             </div>
 
-            {/* Status filter */}
             <select
               value={statusFilter}
-              onChange={(event) =>
-                setStatusFilter(
-                  event.target.value
-                )
-              }
-              className="h-9 rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-600 outline-none focus:border-zinc-400"
+              onChange={(event) => setStatusFilter(event.target.value)}
+              className="h-10 min-w-[160px] rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-700 outline-none focus:border-zinc-400"
             >
-              <option value="all">
-                สถานะทั้งหมด
-              </option>
-
-              <option value="ในคลัง">
-                ในคลัง
-              </option>
-
-              <option value="กำลังใช้งาน">
-                กำลังใช้งาน
-              </option>
-
-              <option value="เสียหาย">
-                เสียหาย
-              </option>
-
-              <option value="เลิกใช้งาน">
-                เลิกใช้งาน
-              </option>
+              <option value="all">สถานะทั้งหมด</option>
+              <option value="ในคลัง">ในคลัง</option>
+              <option value="กำลังใช้งาน">กำลังใช้งาน</option>
+              <option value="เสียหาย">เสียหาย</option>
+              <option value="เลิกใช้งาน">เลิกใช้งาน</option>
             </select>
+
+            <select
+              value={categoryFilter}
+              onChange={(event) => setCategoryFilter(event.target.value)}
+              className="h-10 min-w-[200px] rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-700 outline-none focus:border-zinc-400"
+            >
+              <option value="all">ประเภททั้งหมด (All Categories)</option>
+              {categoryOptions.map(({ name }) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Quick category chips */}
+          <div className="mb-4 flex items-center gap-3">
+            <span className="shrink-0 text-[11px] leading-tight text-zinc-400">
+              หมวดหมู่:
+              <br />
+            </span>
+
+            <div className="flex flex-1 gap-2 overflow-x-auto pb-1">
+              {[
+                { name: 'all', label: 'ทั้งหมด', count: equipment.length },
+                ...categoryOptions.map(({ name, count }) => ({
+                  name,
+                  label: name,
+                  count,
+                })),
+              ].map((chip) => {
+                const active = categoryFilter === chip.name;
+
+                return (
+                  <button
+                    key={chip.name}
+                    type="button"
+                    onClick={() => setCategoryFilter(chip.name)}
+                    className={`shrink-0 whitespace-nowrap rounded-xl border px-4 py-1.5 text-xs font-medium transition ${
+                      active
+                        ? 'border-red-300 bg-red-50 text-red-600'
+                        : 'border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:bg-zinc-50'
+                    }`}
+                  >
+                    {chip.label} ({chip.count})
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Equipment content */}
@@ -355,9 +363,7 @@ function EquipmentPage({
                 ไม่พบอุปกรณ์
 
                 {/* สำหรับ test เดิม */}
-                <span className="sr-only">
-                  No equipment found
-                </span>
+                <span className="sr-only">No equipment found</span>
               </p>
 
               <p className="mt-1 text-xs text-zinc-400">
@@ -367,9 +373,7 @@ function EquipmentPage({
           ) : (
             <EquipmentTable
               items={filteredEquipment}
-              canManage={
-                canManageEquipment
-              }
+              canManage={canManageEquipment}
               onView={(item) => {
                 setSelectedItem(item);
                 setModalMode('view');
@@ -413,11 +417,7 @@ function EquipmentPage({
               หรือไม่?
             </>
           }
-          confirmLabel={
-            deleting
-              ? 'กำลังลบ...'
-              : 'ยืนยันลบ'
-          }
+          confirmLabel={deleting ? 'กำลังลบ...' : 'ยืนยันลบ'}
           loading={deleting}
           errorMessage={deleteError}
           onConfirm={handleDelete}

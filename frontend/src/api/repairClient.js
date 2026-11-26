@@ -47,6 +47,6 @@ export async function createRepairTicket(payload) {
 export async function updateRepairTicketStatus(id, status) {
   return request(`/repair-tickets/${id}/status`, {
     method: 'PUT',
-    body: { status },
+    body: typeof status === "string" ? { status } : status,
   });
 }

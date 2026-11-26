@@ -60,7 +60,7 @@ func GetDashboardCounts(ctx context.Context, db *sql.DB, userID *int) (Dashboard
 		return counts, err
 	}
 	if err := db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM repair_records WHERE status IN ('ส่งซ่อม', 'กำลังซ่อม')
+		SELECT COUNT(*) FROM repair_records WHERE status IN ('ส่งซ่อม', 'กำลังซ่อม', 'รอส่งคืน', 'รอพิจารณาเลิกใช้งาน')
 	`).Scan(&counts.PendingRepairTickets); err != nil {
 		return counts, err
 	}
@@ -78,7 +78,7 @@ func GetDashboardCounts(ctx context.Context, db *sql.DB, userID *int) (Dashboard
 	if err := db.QueryRowContext(ctx, `
 		SELECT COUNT(*)
 		FROM repair_records
-		WHERE reporter_id = $1 AND status IN ('ส่งซ่อม', 'กำลังซ่อม')
+		WHERE reporter_id = $1 AND status IN ('ส่งซ่อม', 'กำลังซ่อม', 'รอส่งคืน', 'รอพิจารณาเลิกใช้งาน')
 	`, *userID).Scan(&counts.EquipmentUnderRepair); err != nil {
 		return counts, err
 	}

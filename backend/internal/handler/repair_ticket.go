@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"log"
 	"database/sql"
+	"github.com/wrnxc/inventory-service/internal/repo"
 	"net/http"
 	"strconv"
 
@@ -16,7 +18,11 @@ type repairTicketCreateRequest struct {
 }
 
 type repairTicketStatusUpdateRequest struct {
-	Status string `json:"status"`
+	Status         string `json:"status"`
+	WarrantyStatus string `json:"warranty_status"`
+	RepairType     string `json:"repair_type"`
+	RepairProvider string `json:"repair_provider"`
+	RepairNote     string `json:"repair_note"`
 }
 
 func ListRepairTicketsHandler(db *sql.DB) gin.HandlerFunc {
@@ -108,11 +114,13 @@ func UpdateRepairTicketStatusHandler(db *sql.DB) gin.HandlerFunc {
 			return
 		}
 
-		item, err := service.UpdateRepairTicketStatus(c.Request.Context(), db, user.ID, user.Role, id, req.Status)
+		item, err := service.UpdateRepairTicketStatus(c.Request.Context(), db, user.ID, user.Role, id, repo.RepairUpdate{Status: req.Status, WarrantyStatus: req.WarrantyStatus, RepairType: req.RepairType, RepairProvider: req.RepairProvider, RepairNote: req.RepairNote})
 		if err != nil {
+			log.Printf("UpdateRepairTicketStatus error: %v", err)
 			writeAppError(c, err)
 			return
 		}
+
 		c.JSON(http.StatusOK, item)
 	}
 }

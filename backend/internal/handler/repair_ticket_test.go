@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/wrnxc/inventory-service/internal/testutil"
 	dbm "github.com/wrnxc/inventory-service/internal/db"
+	"github.com/wrnxc/inventory-service/internal/testutil"
 )
 
 func TestRepairTicketLifecycle(t *testing.T) {
@@ -177,7 +177,18 @@ func TestRepairTicketLifecycle(t *testing.T) {
 		adminLogin := performJSONRequest(t, router, http.MethodPost, "/api/v1/login", map[string]string{"username": "admin", "password": "admin-password"})
 		adminCookie := firstSessionCookie(t, adminLogin)
 
-		updatePayload := map[string]string{"status": "ซ่อมเสร็จ"}
+		for _, step := range []map[string]string{{"status": "กำลังซ่อม", "warranty_status": "หมดประกัน", "repair_type": "ภายใน"}, {"status": "รอส่งคืน"}} {
+			raw, _ := json.Marshal(step)
+			req := httptest.NewRequest(http.MethodPut, "/api/v1/repair-tickets/1/status", bytes.NewReader(raw))
+			req.AddCookie(adminCookie)
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+			if w.Code != 200 {
+				t.Fatalf("step failed: %d %s", w.Code, w.Body.String())
+			}
+		}
+		updatePayload := map[string]string{"status": "ส่งคืนแล้ว"}
 		var updateBody bytes.Buffer
 		if err := json.NewEncoder(&updateBody).Encode(updatePayload); err != nil {
 			t.Fatalf("encode update payload: %v", err)
