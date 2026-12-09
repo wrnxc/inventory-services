@@ -15,7 +15,13 @@ async function request(path) {
 
 export function getReport({ type = 'stock', from = '', to = '' } = {}) {
   const query = new URLSearchParams({ type });
-  if (from) query.set('from', from);
-  if (to) query.set('to', to);
+
+  // รายงานสต็อกเป็นภาพรวมอุปกรณ์ทั้งหมด ไม่กรองตามวันที่
+  // รายงานเบิก คืน และซ่อม ยังคงกรองตามช่วงวันที่
+  if (type !== 'stock') {
+    if (from) query.set('from', from);
+    if (to) query.set('to', to);
+  }
+
   return request(`/reports?${query.toString()}`);
 }

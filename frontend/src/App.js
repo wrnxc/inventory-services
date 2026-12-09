@@ -18,6 +18,7 @@ import RepairTicketPage from './pages/RepairTicketPage';
 import DashboardPage from './pages/DashboardPage';
 import ReportPage from './pages/ReportPage';
 import ImportPage from './pages/ImportPage';
+import UserManagementPage from './pages/UserManagementPage';
 import ActivityLogPage from './pages/ActivityLogPage';
 import ProtectedRoute from './routes/ProtectedRoute';
 import AppLayout from './layouts/AppLayout';
@@ -132,6 +133,10 @@ function App() {
           <Route
             path="/activity-logs"
             element={<ActivityLogPage user={currentUser} />}
+          />
+          <Route
+            path="/usermanagement"
+            element={<UserManagementPage user={currentUser} />}
           />
         </Route>
 

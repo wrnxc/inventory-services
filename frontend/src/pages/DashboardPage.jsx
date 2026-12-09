@@ -843,12 +843,7 @@ function DashboardPage({ user, initialState = 'loading', onNavigate }) {
               {user?.org ? ` · ${user.org}` : ''}
             </p>
           </div>
-          {updatedAt && state === 'success' && (
-            <span className="flex items-center gap-1 text-[11px]" style={{ color: COLORS.textMuted }}>
-              <ClockIcon className="h-3 w-3" />
-              อัปเดตล่าสุด {updatedAt.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}
-            </span>
-          )}
+          
         </div>
 
         {state === 'loading' ? (

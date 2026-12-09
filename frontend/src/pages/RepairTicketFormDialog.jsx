@@ -928,7 +928,8 @@ function CreateRepairDialog({
  * View Dialog (mode = "view") — ทุก role เปิดดูได้
  * =========================================================
  */
-function ViewRepairDialog({ request, equipment, canManageRepair, onUpdateStatus, onClose }) {
+function ViewRepairDialog({ request, equipment, canManageRepair, actionMode = false, onUpdateStatus, onClose }) {
+  const canAct = actionMode && canManageRepair;
   const needsInspection = request.status === 'ส่งซ่อม' || (request.status === 'กำลังซ่อม' && !request.warranty_status);
   const transition = needsInspection ? {next:'กำลังซ่อม',actionLabel:'ยืนยันและเริ่มซ่อม'} : NEXT_STATUS[request.status];
   const [warranty,setWarranty] = useState(request.warranty_status || '');
@@ -936,7 +937,7 @@ function ViewRepairDialog({ request, equipment, canManageRepair, onUpdateStatus,
   const [note,setNote] = useState(request.repair_note || '');
   const [busy,setBusy] = useState(false);
   const [statusError,setStatusError] = useState('');
-  async function submitStatus(status) {if(busy)return;setBusy(true);setStatusError('');try {const ok = await onUpdateStatus(request.id,{status,repair_note:note,...(needsInspection?{warranty_status:warranty,repair_type:warranty==='อยู่ในประกัน'?'ภายนอก':'ภายใน',repair_provider:provider}:{})});if(ok===false)setStatusError('ไม่สามารถเปลี่ยนสถานะได้ กรุณาตรวจสอบรายการเบิกหรือสถานะปัจจุบัน');}finally{setBusy(false);}}
+  async function submitStatus(status) {if(busy || !canAct || !onUpdateStatus)return;setBusy(true);setStatusError('');try {const ok = await onUpdateStatus(request.id,{status,repair_note:note,...(needsInspection?{warranty_status:warranty,repair_type:warranty==='อยู่ในประกัน'?'ภายนอก':'ภายใน',repair_provider:provider}:{})});if(ok===false)setStatusError('ไม่สามารถเปลี่ยนสถานะได้ กรุณาตรวจสอบรายการเบิกหรือสถานะปัจจุบัน');}finally{setBusy(false);}}
   const meta = statusMeta(request.status);
   const readOnlyInput = `${inputClass(false)} cursor-default bg-zinc-50 text-zinc-500`;
   const employeeName = request.borrower_name || request.reported_by || request.reporter_name || request.created_by_name || '-';
@@ -947,7 +948,7 @@ function ViewRepairDialog({ request, equipment, canManageRepair, onUpdateStatus,
         {/* Same header layout as the create repair form */}
         <div className="flex flex-shrink-0 items-start justify-between border-b border-zinc-100 px-6 py-5">
           <div>
-            <h3 id="repair-view-title" className="text-base font-semibold text-zinc-800">รายละเอียดการแจ้งซ่อม</h3>
+            <h3 id="repair-view-title" className="text-base font-semibold text-zinc-800">{canAct ? (needsInspection ? 'เริ่มตรวจสอบ' : transition?.actionLabel || 'ดำเนินการแจ้งซ่อม') : 'รายละเอียดการแจ้งซ่อม'}</h3>
             <p className="mt-1 text-xs text-zinc-400">ข้อมูลใบแจ้งซ่อมอุปกรณ์</p>
           </div>
           <div className="flex items-center gap-3">
@@ -1007,13 +1008,14 @@ function ViewRepairDialog({ request, equipment, canManageRepair, onUpdateStatus,
               <option value="normal">ปกติ</option><option value="high">เร่งด่วน</option><option value="critical">วิกฤต</option>
             </select>
           </div>
+          {(canAct || (!needsInspection && (request.warranty_status || request.repair_type || request.repair_provider || request.repair_note))) && (
           <section className="mt-6 border-t border-zinc-200 pt-5">
             <h4 className="text-sm font-semibold text-zinc-800">การตรวจสอบประกันและการซ่อม</h4>
             <p className="mb-4 mt-1 text-xs text-zinc-400">รายละเอียดการดำเนินงานของผู้ดูแลระบบ</p>
             {statusError && (
               <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{statusError}</div>
             )}
-            {canManageRepair && transition && needsInspection ? (
+            {canAct && transition && needsInspection ? (
               <div className="space-y-4">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="min-w-0">
@@ -1043,7 +1045,7 @@ function ViewRepairDialog({ request, equipment, canManageRepair, onUpdateStatus,
                 {request.repair_provider && <div><label className="mb-1.5 block text-xs font-medium text-zinc-600">ผู้ให้บริการ</label><input readOnly className={readOnlyInput} value={request.repair_provider} /></div>}
               </div>
             )}
-            {canManageRepair && transition ? (
+            {canAct && transition ? (
               <div className="mt-4 space-y-4">
                 <div>
                   <label htmlFor="repair-note" className="mb-1.5 block text-xs font-medium text-zinc-600">หมายเหตุการซ่อม</label>
@@ -1055,10 +1057,11 @@ function ViewRepairDialog({ request, equipment, canManageRepair, onUpdateStatus,
               <div className="mt-4"><label className="mb-1.5 block text-xs font-medium text-zinc-600">หมายเหตุการซ่อม</label><textarea readOnly rows={3} className="w-full resize-none rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-sm text-zinc-500 outline-none" value={request.repair_note} /></div>
             ) : null}
           </section>
+          )}
         </div>
         <div className="flex flex-shrink-0 justify-end gap-2 border-t border-zinc-100 px-6 py-4">
           <button type="button" onClick={onClose} className="h-9 rounded-lg border border-zinc-200 bg-white px-4 text-sm text-zinc-700 transition hover:bg-zinc-50">ปิด</button>
-          {canManageRepair && transition && onUpdateStatus ? (
+          {canAct && transition && onUpdateStatus ? (
             <button type="button" disabled={busy || (needsInspection && !warranty)} onClick={() => submitStatus(transition.next)} className="h-9 rounded-lg bg-red-600 px-4 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60">{transition.actionLabel}</button>
           ) : null}
         </div>
@@ -1067,8 +1070,8 @@ function ViewRepairDialog({ request, equipment, canManageRepair, onUpdateStatus,
   );
 }
 function RepairTicketFormDialog({ mode = 'add', ...props }) {
-  if (mode === 'view') {
-    return <ViewRepairDialog {...props} />;
+  if (mode === 'view' || mode === 'action') {
+    return <ViewRepairDialog {...props} actionMode={mode === 'action'} />;
   }
   return <CreateRepairDialog {...props} />;
 }

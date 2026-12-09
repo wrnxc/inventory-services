@@ -20,9 +20,11 @@ function AppLayout({ user, onLogout }) {
               ? 'รายงาน'
               : location.pathname === '/import-data'
                 ? 'นำเข้าข้อมูล'
-                : location.pathname === '/activity-logs'
-                  ? 'ประวัติการใช้งาน'
-                  : 'EasyBuy Inventory';
+                : location.pathname === '/usermanagement'
+                  ? 'จัดการผู้ใช้งาน'
+                  : location.pathname === '/activity-logs'
+                    ? 'ประวัติการใช้งาน'
+                    : 'EasyBuy Inventory';
 
   return (
     <div className="flex min-h-screen bg-[#F4F4F5]">

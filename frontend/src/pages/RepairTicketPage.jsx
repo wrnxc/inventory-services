@@ -79,6 +79,7 @@ function RepairTicketPage({
   const [submitting, setSubmitting] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedTicket, setSelectedTicket] = useState(null);
+  const [dialogMode, setDialogMode] = useState('view');
   const [equipmentOptions, setEquipmentOptions] = useState([]);
   const [loadingEquipment, setLoadingEquipment] = useState(true);
   const [equipmentError, setEquipmentError] = useState('');
@@ -350,7 +351,7 @@ function RepairTicketPage({
             loading={loading}
             hasAnyTickets={tickets.length > 0}
             canManageRepair={canManageRepair}
-            onView={(ticket) => {const borrow=borrowRequests.find(b=>Number(b.id)===Number(ticket.borrow_record_id));setSelectedTicket(borrow?{...ticket,borrower_name:borrow.borrower_name,emp_id:borrow.emp_id,department:borrow.department}:ticket);}}
+            onView={(ticket, mode = 'view') => {setDialogMode(mode === 'action' && canManageRepair ? 'action' : 'view');const borrow=borrowRequests.find(b=>Number(b.id)===Number(ticket.borrow_record_id));setSelectedTicket(borrow?{...ticket,borrower_name:borrow.borrower_name,emp_id:borrow.emp_id,department:borrow.department}:ticket);}}
             onUpdateStatus={handleStatusUpdate}
           />
         </section>
@@ -358,7 +359,7 @@ function RepairTicketPage({
       {/* ดูรายละเอียด — ทุก role */}
       {selectedTicket ? (
         <RepairTicketFormDialog
-          mode="view"
+          mode={dialogMode}
           request={selectedTicket}
           equipment={equipmentById.get(
             Number(selectedTicket.equipment_id),
