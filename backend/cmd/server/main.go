@@ -57,11 +57,10 @@ func main() {
 	}
 
 	// สร้าง Router
-	router := handler.NewRouterWithOrigins(
-		dbConn,
-		cfg.AllowedOrigins,
-	)
+	router := handler.NewRouterWithOrigins(dbConn, cfg.AllowedOrigins)
+	if err := router.SetTrustedProxies(nil); err != nil {
+		log.Fatal(err)
+	}
 
-	// เริ่ม Gin Server
 	log.Fatal(router.Run("0.0.0.0:" + cfg.Port))
 }
