@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArchiveBoxIcon, ArrowPathIcon, BuildingOfficeIcon, CalendarDaysIcon, ChatBubbleLeftEllipsisIcon, ChevronUpDownIcon, ExclamationTriangleIcon, HashtagIcon, IdentificationIcon, MagnifyingGlassIcon, TagIcon, UserIcon, XMarkIcon, } from '@heroicons/react/24/outline';
 import { getNextBorrowRequestNo } from '../api/borrowClient';
 import { CheckCircleIcon } from '@heroicons/react/24/solid';
+import CalendarDatePicker from '../components/date/CalendarDatePicker';
 
 const MAX_VISIBLE_RESULTS = 20;
 
@@ -572,7 +573,7 @@ function BorrowRequestFormDialog({
                                     onChange={(event) =>
                                         setForm({ ...form, borrower_name: event.target.value })
                                     }
-                                    placeholder="กรอกชื่อผู้ที่ต้องการเบิก"
+                                    placeholder="ชื่อผู้ขอเบิก"
                                     disabled={submitting || isView}
                                     className={inputClass(submitAttempted && formErrors.borrower_name)}
                                 />
@@ -600,7 +601,7 @@ function BorrowRequestFormDialog({
                                     onChange={(event) =>
                                         setForm({ ...form, department: event.target.value })
                                     }
-                                    placeholder="เช่น Call.4"
+                                    placeholder="แผนก"
                                     disabled={submitting || isView}
                                     className={inputClass(submitAttempted && formErrors.department)}
                                 />
@@ -657,14 +658,15 @@ function BorrowRequestFormDialog({
                             >
                                 {form.borrow_type === 'เบิกชั่วคราว' ? (
                                     <>
-                                        <input
-                                            type="date"
+                                        <CalendarDatePicker
+                                            mode="single"
                                             value={form.return_date}
-                                            onChange={(event) =>
-                                                setForm({ ...form, return_date: event.target.value })
-                                            }
+                                            onChange={(date) => setForm({ ...form, return_date: date })}
+                                            minDate={!isView ? todayIsoDate() : undefined}
                                             disabled={submitting || isView}
-                                            min={!isView ? todayIsoDate() : undefined}
+                                            placeholder="เลือกวันที่ต้องการคืน"
+                                            ariaLabel="วันที่ต้องการคืน"
+                                            controlHeight="h-11"
                                             className={inputClass(
                                                 (submitAttempted && !isView && formErrors.return_date) || overdue
                                             )}

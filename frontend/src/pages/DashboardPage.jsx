@@ -1,4 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { formatThaiDateTime } from '../utils/dateFormatter';
 import { getDashboard } from '../api/dashboardClient';
 import { listEquipment } from '../api/equipmentClient';
 import { listEquipmentTypes } from '../api/equipmentTypesClient';
@@ -75,7 +77,6 @@ const COLORS = {
   greenBg: '#E9F6EE',
 };
 
-// top = colour of the card's top bar, num = number colour
 const ACCENTS = {
   red: { top: COLORS.red, num: COLORS.red },
   yellow: { top: COLORS.yellow, num: '#D98B0B' },
@@ -83,7 +84,6 @@ const ACCENTS = {
   gray: { top: '#A1A1AA', num: COLORS.text },
 };
 
-// small status chip shown in the top-right corner of each KPI card
 const BADGE_STYLES = {
   red: { background: COLORS.redBg, color: COLORS.redDark, border: '#F8C9CB' },
   yellow: { background: COLORS.yellowBg, color: COLORS.yellowDark, border: '#F6DDA8' },
@@ -93,18 +93,17 @@ const BADGE_STYLES = {
 
 const warn = (v, label, ok = 'ปกติ') => (v > 0 ? [label, 'yellow'] : [ok, 'green']);
 
-// key, label, accent, page, unit, badge(value) -> [text, tone]
 const KPI_FIELDS = [
-  ['pending_borrow_requests', 'คำขอเบิกรออนุมัติ', 'yellow', 'borrow', 'รายการ', (v) => warn(v, 'รอตรวจ', 'เรียบร้อย')],
-  ['pending_return_confirmations', 'รายการคืนรอยืนยัน', 'yellow', 'borrow', 'รายการ', (v) => warn(v, 'รอตรวจ', 'เรียบร้อย')],
-  ['pending_repair_tickets', 'แจ้งซ่อมรอดำเนินการ', 'yellow', 'repair', 'รายการ', (v) => warn(v, 'รอดำเนินการ')],
-  ['equipment_below_minimum', 'อุปกรณ์ต่ำกว่าระดับขั้นต่ำ', 'red', 'reports', 'รายการ', (v) => (v > 0 ? ['แจ้งเตือน', 'red'] : ['ปกติ', 'green'])],
-  ['total_equipment', 'อุปกรณ์ทั้งหมด', 'red', 'equipment', 'รายการ', () => ['ในคลัง', 'gray']],
-  ['equipment_in_use', 'อุปกรณ์ที่ถูกเบิก', 'gray', 'borrow', 'รายการ', () => ['ใช้งานอยู่', 'gray']],
-  ['equipment_under_repair', 'อุปกรณ์อยู่ระหว่างซ่อม', 'yellow', 'repair', 'รายการ', (v) => warn(v, 'กำลังซ่อม')],
-  ['successful_borrows', 'รายการเบิกสำเร็จ', 'green', 'borrow', 'รายการ', () => ['สำเร็จ', 'green']],
-  ['under_repair', 'รายการซ่อมของฉัน', 'yellow', 'repair', 'รายการ', (v) => warn(v, 'กำลังซ่อม')],
-  ['in_progress_requests', 'คำขอที่กำลังดำเนินการ', 'yellow', 'borrow', 'รายการ', (v) => warn(v, 'กำลังดำเนินการ')],
+  ['pending_borrow_requests', 'คำขอเบิกรออนุมัติ', 'yellow', '/borrow?tab=pending', 'รายการ', (v) => warn(v, 'รอตรวจ', 'เรียบร้อย')],
+  ['pending_return_confirmations', 'รายการคืนรอยืนยัน', 'yellow', '/borrow?tab=awaiting_return', 'รายการ', (v) => warn(v, 'รอตรวจ', 'เรียบร้อย')],
+  ['pending_repair_tickets', 'แจ้งซ่อมรอดำเนินการ', 'yellow', '/repair-equipment?tab=in_process', 'รายการ', (v) => warn(v, 'รอดำเนินการ')],
+  ['equipment_below_minimum', 'อุปกรณ์ต่ำกว่าระดับขั้นต่ำ', 'red', '/report?type=stock&stockStatus=low', 'รายการ', (v) => (v > 0 ? ['แจ้งเตือน', 'red'] : ['ปกติ', 'green'])],
+  ['total_equipment', 'อุปกรณ์ทั้งหมด', 'red', '/equipment', 'รายการ', () => ['ในคลัง', 'gray']],
+  ['equipment_in_use', 'อุปกรณ์ที่ถูกเบิก', 'gray', '/borrow?tab=active', 'รายการ', () => ['ใช้งานอยู่', 'gray']],
+  ['equipment_under_repair', 'อุปกรณ์อยู่ระหว่างซ่อม', 'yellow', '/equipment?status=เสียหาย', 'รายการ', (v) => warn(v, 'กำลังซ่อม')],
+  ['successful_borrows', 'รายการเบิกสำเร็จ', 'green', '/borrow?tab=active', 'รายการ', () => ['สำเร็จ', 'green']],
+  ['under_repair', 'รายการซ่อมของฉัน', 'yellow', '/repair-equipment?tab=in_process', 'รายการ', (v) => warn(v, 'กำลังซ่อม')],
+  ['in_progress_requests', 'คำขอที่กำลังดำเนินการ', 'yellow', '/borrow?tab=in_process', 'รายการ', (v) => warn(v, 'กำลังดำเนินการ')],
 ];
 
 const ROLE_KEYS = {
@@ -113,11 +112,6 @@ const ROLE_KEYS = {
   admin: ['total_equipment', 'pending_borrow_requests', 'pending_return_confirmations', 'pending_repair_tickets', 'equipment_below_minimum'],
 };
 
-// ---------------------------------------------------------------------------
-// Real chart / activity data. Built from the same list APIs the other pages
-// already use (equipment, equipment types, borrow requests, repair tickets),
-// so no extra backend endpoint is needed.
-// ---------------------------------------------------------------------------
 const EQUIPMENT_TABS = [
   { key: 'all', label: 'ทั้งหมด' },
   { key: 'available', label: 'พร้อมใช้งาน' },
@@ -125,7 +119,6 @@ const EQUIPMENT_TABS = [
 ];
 
 const STATUS_IN_STOCK = 'ในคลัง';
-// same definition as the "กำลังเบิกอยู่" tab on the borrow page
 const ACTIVE_BORROW = ['อนุมัติ', 'เกินกำหนดคืน'];
 const ACTIVE_REPAIR = [
   'กำลังซ่อม', 'อยู่ระหว่างซ่อม', 'ส่งซ่อม', 'กำลังดำเนินการ', 'รอส่งคืน', 'รอพิจารณาเลิกใช้งาน',
@@ -158,14 +151,7 @@ function textOf(value) {
 }
 
 function formatStamp(ts) {
-  const d = new Date(ts);
-  const date = d.toLocaleDateString('th-TH', {
-    timeZone: 'Asia/Bangkok', day: '2-digit', month: '2-digit', year: 'numeric',
-  });
-  const time = d.toLocaleTimeString('th-TH', {
-    timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false,
-  });
-  return `${date} · ${time}`;
+  return formatThaiDateTime(ts);
 }
 
 function splitPct(first, second) {
@@ -175,13 +161,11 @@ function splitPct(first, second) {
   return { total, a, b: 100 - a };
 }
 
-// Audit logs use the actual event timestamp and actor ID from OpenAPI.
 function buildActivity(logs, users, borrows) {
   return formatActivities(logs, users, borrows).slice(0, 5).map(log => ({ ...log, dot: COLORS.grayBadgeText }));
 }
 
 function buildInsights({ equipment, types, borrows, repairs, sources }) {
-  // --- type id -> name
   const typeNames = new Map();
   types.forEach((t) => {
     const id = t?.type_id ?? t?.id ?? t?.equipment_type_id ?? t?.category_id;
@@ -198,12 +182,10 @@ function buildInsights({ equipment, types, borrows, repairs, sources }) {
     );
   };
 
-  // --- borrow side
   const activeBorrowSet = toSet(ACTIVE_BORROW);
   const activeBorrows = borrows.filter((b) => activeBorrowSet.has(statusOf(b)));
   const borrowedIds = new Set(activeBorrows.map((b) => b?.equipment_id));
 
-  // --- bar chart: count per equipment type
   const counts = new Map();
   equipment.forEach((e) => {
     const t = typeOf(e);
@@ -222,7 +204,6 @@ function buildInsights({ equipment, types, borrows, repairs, sources }) {
     bars[key] = rows.map((r) => ({ label: r.label, count: r[key] }));
   });
 
-  // --- donut: permanent vs temporary among items currently borrowed
   const kindOf = (b) => {
     const text = [b?.borrow_type, b?.borrow_kind, b?.loan_type, b?.request_type, b?.type, b?.category]
       .filter((v) => typeof v === 'string').join(' ').toLowerCase();
@@ -240,7 +221,7 @@ function buildInsights({ equipment, types, borrows, repairs, sources }) {
     ]
     : [];
 
-  // --- donut: repair progress
+  // donut
   const activeRepairSet = toSet(ACTIVE_REPAIR);
   const doneRepairSet = toSet(DONE_REPAIR);
   const inProgress = repairs.filter((r) => activeRepairSet.has(statusOf(r))).length;
@@ -263,9 +244,6 @@ function buildInsights({ equipment, types, borrows, repairs, sources }) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Small presentational building blocks
-// ---------------------------------------------------------------------------
 function Card({ children, className = '' }) {
   return (
     <div
@@ -277,7 +255,6 @@ function Card({ children, className = '' }) {
   );
 }
 
-// Icon in a soft red square + title (+ optional subtitle), like the mockup
 function CardMessage({ status, height = 120 }) {
   const text = status === 'loading'
     ? 'กำลังโหลดข้อมูล...'
@@ -328,24 +305,7 @@ function KpiCard({ label, value, accent, unit, badge, onClick }) {
 
   return (
     <div
-      role={interactive ? 'button' : undefined}
-      tabIndex={interactive ? 0 : undefined}
-      aria-label={interactive ? `ดูรายละเอียด ${label}` : undefined}
-      onClick={interactive ? onClick : undefined}
-      onKeyDown={
-        interactive
-          ? (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              onClick();
-            }
-          }
-          : undefined
-      }
-      className={`group flex flex-col rounded-xl bg-white px-4 pb-3 pt-4 shadow-sm transition-all duration-150 ${interactive
-        ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-red-300 focus-visible:ring-offset-1'
-        : ''
-        }`}
+      className="group flex w-full flex-col rounded-xl bg-white px-4 pb-3 pt-4 shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md"
       style={{
         border: `1px solid ${COLORS.border}`,
         borderTop: `3px solid ${style.top}`,
@@ -381,33 +341,28 @@ function KpiCard({ label, value, accent, unit, badge, onClick }) {
       </p>
 
       {interactive && (
-        <p
-          className="mt-3 flex items-center justify-between pt-2.5 text-[11px] font-medium"
-          style={{ borderTop: `1px solid ${COLORS.border}`, color: style.top === '#A1A1AA' ? COLORS.text : style.num }}
+        <button
+          type="button"
+          onClick={onClick}
+          aria-label={`ดูรายละเอียด ${label}`}
+          className="mt-3 flex w-full items-center justify-between border-t pt-2.5 text-left text-[11px] font-medium transition-colors hover:opacity-75 focus:outline-none focus-visible:rounded focus-visible:ring-2 focus-visible:ring-red-300 focus-visible:ring-offset-1"
+          style={{
+            borderColor: COLORS.border,
+            color: style.top === '#A1A1AA' ? COLORS.text : style.num,
+          }}
         >
           <span>ดูรายละเอียด</span>
           <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>
-        </p>
+        </button>
       )}
     </div>
   );
 }
 
-// SVG-based donut so each segment's arc can be "drawn in" on mount by
-// animating stroke-dasharray from 0 to its full length (stroke-dashoffset
-// stays fixed, so the arc's start position never moves — only its length
-// grows). Because this component only exists in the tree while
-// `state === 'success'` (see DashboardPage below), it unmounts while
-// loading and mounts fresh on every successful load, so the sweep-in
-// replays every time the dashboard (re)loads without any extra key/reset
-// plumbing.
 function Donut({ segments, size = 80, centerLabel, centerValue }) {
   const [progress, setProgress] = useState(false);
 
   useEffect(() => {
-    // Two rAFs: the first lets the browser paint the 0-length state,
-    // the second flips the flag so the CSS transition actually animates
-    // from that painted 0 state instead of jumping straight to the target.
     let raf2;
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => setProgress(true));
@@ -524,11 +479,6 @@ function DonutCard({ title, subtitle, centerLabel, segments, total, status }) {
   );
 }
 
-// Same mount-triggered animation pattern as Donut above: bars start at
-// height 0 and transition up to their real percentage right after mount,
-// staggered per bar so they visibly rise up from the bottom left-to-right.
-// Unmounts/remounts with the rest of the "success" block, so it replays on
-// every dashboard load.
 function EquipmentBarChart({ className = '', data, status }) {
   const [grown, setGrown] = useState(false);
   const [tab, setTab] = useState('all');
@@ -698,42 +648,32 @@ function KpiSkeleton({ count = 5 }) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
-function DashboardPage({ user, initialState = 'loading', onNavigate }) {
+function DashboardPage({ user, initialState = 'loading' }) {
+
+  const navigate = useNavigate();
   const [state, setState] = useState(initialState);
   const [data, setData] = useState({});
   const [updatedAt, setUpdatedAt] = useState(null);
   const [insights, setInsights] = useState({ loading: true, data: null });
-
-  const role = user?.role || 'user';
-  const canViewActivity = role === 'admin' || role === 'system_admin';
   const [activity, setActivity] = useState({ status: 'loading', items: [] });
   const [activityRefresh, setActivityRefresh] = useState(0);
 
-  useEffect(() => {
-    let cancelled = false;
-    setActivity({ status: 'loading', items: [] });
-    if (!canViewActivity || initialState === 'error') return undefined;
-    Promise.all([listActivityLogs(), loadActivityUsers(user), loadActivityBorrows()])
-      .then(([logs, users, borrows]) => {
-        if (!Array.isArray(logs)) throw new Error('Invalid activity log response');
-        if (!cancelled) setActivity({ status: 'ok', items: buildActivity(logs, users, borrows) });
-      })
-      .catch((error) => {
-        console.error('Unable to load activity logs:', error);
-        if (!cancelled) setActivity({ status: 'error', items: [] });
-      });
-    return () => { cancelled = true; };
-  }, [canViewActivity, initialState, user?.id, activityRefresh]);
+  const role = user?.role || 'user';
+  const canViewActivity = role === 'admin' || role === 'system_admin';
+  const roleKeys = ROLE_KEYS[role] || ROLE_KEYS.user;
+  const fields = KPI_FIELDS.filter(([key]) => roleKeys.includes(key));
+  const insightData = insights.data;
+  const isError = state === 'error';
 
   const load = useCallback(() => {
     let cancelled = false;
+
     setState('loading');
+
     getDashboard()
       .then((result) => {
         if (cancelled) return;
+
         setData(result || {});
         setUpdatedAt(new Date());
         setState('success');
@@ -741,6 +681,7 @@ function DashboardPage({ user, initialState = 'loading', onNavigate }) {
       .catch(() => {
         if (!cancelled) setState('error');
       });
+
     return () => {
       cancelled = true;
     };
@@ -748,7 +689,9 @@ function DashboardPage({ user, initialState = 'loading', onNavigate }) {
 
   const loadInsights = useCallback(() => {
     let cancelled = false;
+
     setInsights((prev) => ({ ...prev, loading: true }));
+
     Promise.allSettled([
       listEquipment(),
       listEquipmentTypes(),
@@ -756,10 +699,15 @@ function DashboardPage({ user, initialState = 'loading', onNavigate }) {
       listRepairTickets(),
     ]).then(([eq, ty, bo, re]) => {
       if (cancelled) return;
-      const ok = (r) => r.status === 'fulfilled';
-      [eq, ty, bo, re].forEach((r) => {
-        if (!ok(r)) console.error('Dashboard insight source failed:', r.reason);
+
+      const ok = (result) => result.status === 'fulfilled';
+
+      [eq, ty, bo, re].forEach((result) => {
+        if (!ok(result)) {
+          console.error('Dashboard insight source failed:', result.reason);
+        }
       });
+
       setInsights({
         loading: false,
         data: buildInsights({
@@ -767,143 +715,206 @@ function DashboardPage({ user, initialState = 'loading', onNavigate }) {
           types: ok(ty) ? asList(ty.value) : [],
           borrows: ok(bo) ? asList(bo.value) : [],
           repairs: ok(re) ? asList(re.value) : [],
-          sources: { equipmentOk: ok(eq), borrowOk: ok(bo), repairOk: ok(re) },
+          sources: {
+            equipmentOk: ok(eq),
+            borrowOk: ok(bo),
+            repairOk: ok(re),
+          },
         }),
       });
     });
+
     return () => {
       cancelled = true;
     };
   }, []);
 
+  const loadActivity = useCallback(() => {
+    let cancelled = false;
+
+    setActivity({ status: 'loading', items: [] });
+
+    if (!canViewActivity || initialState === 'error') {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    Promise.all([
+      listActivityLogs(),
+      loadActivityUsers(user),
+      loadActivityBorrows(),
+    ])
+      .then(([logs, users, borrows]) => {
+        if (!Array.isArray(logs)) {
+          throw new Error('Invalid activity log response');
+        }
+
+        if (!cancelled) {
+          setActivity({
+            status: 'ok',
+            items: buildActivity(logs, users, borrows),
+          });
+        }
+      })
+      .catch((error) => {
+        console.error('Unable to load activity logs:', error);
+
+        if (!cancelled) {
+          setActivity({ status: 'error', items: [] });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [canViewActivity, initialState, user]);
+
+  
+
+  const goTo = useCallback(
+    (destination) => navigate(destination),
+    [navigate]
+  );
+
+  const getSourceStatus = (ok) => {
+    if (insights.loading) return 'loading';
+    return insightData && ok ? 'ok' : 'error';
+  };
+
+  useEffect(() => {
+    const stopActivity = loadActivity();
+    return () => stopActivity();
+  }, [loadActivity, activityRefresh]);
+
   useEffect(() => {
     if (initialState === 'error') return undefined;
+
     const stopMain = load();
     const stopInsights = loadInsights();
+
     return () => {
       stopMain();
       stopInsights();
     };
   }, [initialState, load, loadInsights]);
 
-  const refresh = () => {
-    load();
-    loadInsights();
-    setActivityRefresh((value) => value + 1);
-  };
-
-  const sourceStatus = (ok) => {
-    if (insights.loading) return 'loading';
-    return insights.data && ok ? 'ok' : 'error';
-  };
-  const insightData = insights.data;
-
-  const roleKeys = ROLE_KEYS[role] || ROLE_KEYS.user;
-  const fields = KPI_FIELDS.filter(([key]) => roleKeys.includes(key));
-
-  const goTo = (page) => {
-    if (typeof onNavigate === 'function') onNavigate(page);
-  };
-
-  if (state === 'error') {
-    return (
-      <div className="min-h-screen w-full p-4 sm:p-6" style={{ background: COLORS.bg }}>
-        <div className="w-full">
-          <div
-            className="rounded-xl bg-white p-6 sm:p-8"
-            style={{ border: `1px solid ${COLORS.redBg}` }}
-          >
-            <p className="text-sm font-medium" style={{ color: COLORS.redDark }}>
-              โหลดข้อมูลแดชบอร์ดไม่สำเร็จ
-            </p>
-            <p className="mt-1 text-xs" style={{ color: COLORS.text2 }}>
-              ตรวจสอบการเชื่อมต่อของคุณแล้วลองอีกครั้ง
-            </p>
-            <button
-              type="button"
-              onClick={load}
-              className="mt-4 rounded-lg px-4 py-2 text-sm font-medium text-white"
-              style={{ background: COLORS.red }}
-            >
-              ลองอีกครั้ง
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen w-full p-4 sm:p-6" style={{ background: COLORS.bg, color: COLORS.text }}>
+    <div
+      className="min-h-screen w-full p-4 sm:p-6"
+      style={{ background: COLORS.bg, color: COLORS.text }}
+    >
       <main className="w-full">
-        <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <p className="text-xs" style={{ color: COLORS.textMuted }}>
-              Portal · สวัสดี, {user?.username || 'ผู้ใช้งาน'}
-              {user?.org ? ` · ${user.org}` : ''}
-            </p>
-          </div>
-          
-        </div>
+        {isError ? (
+          <div className="w-full">
+            <div
+              className="rounded-xl bg-white p-6 sm:p-8"
+              style={{ border: `1px solid ${COLORS.redBg}` }}
+            >
+              <p className="text-sm font-medium" style={{ color: COLORS.redDark }}>
+                โหลดข้อมูลแดชบอร์ดไม่สำเร็จ
+              </p>
 
-        {state === 'loading' ? (
-          <KpiSkeleton count={fields.length || 5} />
-        ) : fields.length === 0 ? (
-          <div className="rounded-xl bg-white p-6 text-center" style={{ border: `1px solid ${COLORS.border}` }}>
-            <p className="text-sm" style={{ color: COLORS.text2 }}>
-              ไม่มีข้อมูลสรุปสำหรับบทบาทของคุณ
-            </p>
+              <p className="mt-1 text-xs" style={{ color: COLORS.text2 }}>
+                ตรวจสอบการเชื่อมต่อของคุณแล้วลองอีกครั้ง
+              </p>
+
+              <button
+                type="button"
+                onClick={load}
+                className="mt-4 rounded-lg px-4 py-2 text-sm font-medium text-white"
+                style={{ background: COLORS.red }}
+              >
+                ลองอีกครั้ง
+              </button>
+            </div>
           </div>
         ) : (
-          <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
-            {fields.map(([key, label, accent, page, unit, badgeFn]) => {
-              const value = data[key] ?? 0;
-              return (
-                <KpiCard
-                  key={key}
-                  label={label}
-                  value={value}
-                  accent={accent}
-                  unit={unit}
-                  badge={badgeFn(Number(value) || 0)}
-                  onClick={() => goTo(page)}
-                />
-              );
-            })}
-          </div>
-        )}
-
-        {state === 'success' && (
-          <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[2.6fr_1fr] xl:items-stretch">
-            <EquipmentBarChart data={insightData?.bars} status={sourceStatus(insightData?.equipmentOk)} />
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-1">
-              <DonutCard
-                title="อุปกรณ์ถูกยืม"
-                subtitle="สัดส่วนตามประเภทสัญญา"
-                centerLabel="รวมยืม"
-                segments={insightData?.borrowSplit || []}
-                total={insightData?.borrowTotal}
-                status={sourceStatus(insightData?.borrowOk)}
-              />
-              <DonutCard
-                title="อุปกรณ์ส่งซ่อม"
-                subtitle="สถานะงานซ่อม"
-                centerLabel="งานซ่อม"
-                segments={insightData?.repairSplit || []}
-                total={insightData?.repairTotal}
-                status={sourceStatus(insightData?.repairOk)}
-              />
+          <>
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="text-xs" style={{ color: COLORS.textMuted }}>
+                  Portal · สวัสดี, {user?.username || 'ผู้ใช้งาน'}
+                  {user?.org ? ` · ${user.org}` : ''}
+                </p>
+              </div>
             </div>
-            {canViewActivity && (
-              <div className="xl:col-span-2">
-                <ActivityLogCard
-                  items={activity.items}
-                  status={activity.status}
-                  onViewAll={() => goTo('activity')}
-                />
+
+            {state === 'loading' ? (
+              <KpiSkeleton count={fields.length || 5} />
+            ) : fields.length === 0 ? (
+              <div
+                className="rounded-xl bg-white p-6 text-center"
+                style={{ border: `1px solid ${COLORS.border}` }}
+              >
+                <p className="text-sm" style={{ color: COLORS.text2 }}>
+                  ไม่มีข้อมูลสรุปสำหรับบทบาทของคุณ
+                </p>
+              </div>
+            ) : (
+              <div
+                className="grid gap-4"
+                style={{
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                }}
+              >
+                {fields.map(([key, label, accent, destination, unit, badgeFn]) => {
+                  const value = data[key] ?? 0;
+
+                  return (
+                    <KpiCard
+                      key={key}
+                      label={label}
+                      value={value}
+                      accent={accent}
+                      unit={unit}
+                      badge={badgeFn(Number(value) || 0)}
+                      onClick={() => goTo(destination)}
+                    />
+                  );
+                })}
               </div>
             )}
-          </div>
+
+            {state === 'success' && (
+              <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[2.6fr_1fr] xl:items-stretch">
+                <EquipmentBarChart
+                  data={insightData?.bars}
+                  status={getSourceStatus(insightData?.equipmentOk)}
+                />
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-1">
+                  <DonutCard
+                    title="อุปกรณ์ถูกยืม"
+                    subtitle="สัดส่วนตามประเภทสัญญา"
+                    centerLabel="รวมยืม"
+                    segments={insightData?.borrowSplit || []}
+                    total={insightData?.borrowTotal}
+                    status={getSourceStatus(insightData?.borrowOk)}
+                  />
+
+                  <DonutCard
+                    title="อุปกรณ์ส่งซ่อม"
+                    subtitle="สถานะงานซ่อม"
+                    centerLabel="งานซ่อม"
+                    segments={insightData?.repairSplit || []}
+                    total={insightData?.repairTotal}
+                    status={getSourceStatus(insightData?.repairOk)}
+                  />
+                </div>
+
+                {canViewActivity && (
+                  <div className="xl:col-span-2">
+                    <ActivityLogCard
+                      items={activity.items}
+                      status={activity.status}
+                      onViewAll={() => goTo('/activity-logs')}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
       </main>
     </div>

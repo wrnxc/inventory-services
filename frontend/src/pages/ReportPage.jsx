@@ -4,6 +4,7 @@ import { getReport } from '../api/reportClient';
 import { listEquipmentTypes } from '../api/equipmentTypesClient';
 import { listBorrowRequests } from '../api/borrowClient';
 import { listRepairTickets } from '../api/repairClient';
+import { formatThaiDateTime } from '../utils/dateFormatter';
 
 const REPORT_TABS = [{ type: 'stock', label: 'สต็อก' }, { type: 'borrow', label: 'เบิก' }, { type: 'return', label: 'คืน' }, { type: 'repair', label: 'ซ่อม' }];
 const STOCK_STATUS_OPTIONS = [{ value: 'all', label: 'ทั้งหมด (All)' }, { value: 'low', label: 'ต่ำกว่าเกณฑ์ / วิกฤต (Low)' }, { value: 'normal', label: 'ปกติ (Normal)' }];
@@ -22,19 +23,27 @@ function formatDateForInput(value) {
   const [year, month, day] = value.split('-');
   return `${day}/${month}/${year}`;
 }
-function DateFilterInput({ value, onChange }) {
+function formatDateRangeLabel(value) {
+  if (!value) return '';
+  const [year, month, day] = value.split('-').map(Number);
+  return `${day}/${month}/${year + 543}`;
+}
+
+function DateRangeFilterInput({ from, to, onChange }) {
   const [open, setOpen] = useState(false);
-  const selectedDate = value ? new Date(`${value}T00:00:00`) : new Date();
-  const [viewYear, setViewYear] = useState(selectedDate.getFullYear());
-  const [viewMonth, setViewMonth] = useState(selectedDate.getMonth());
+  const [selectingEnd, setSelectingEnd] = useState(false);
+  const initialDate = from ? new Date(`${from}T00:00:00`) : new Date();
+  const [viewYear, setViewYear] = useState(initialDate.getFullYear());
+  const [viewMonth, setViewMonth] = useState(initialDate.getMonth());
 
   useEffect(() => {
-    if (value) {
-      const [year, month] = value.split('-').map(Number);
+    const dateValue = selectingEnd ? from : (from || to);
+    if (dateValue) {
+      const [year, month] = dateValue.split('-').map(Number);
       setViewYear(year);
       setViewMonth(month - 1);
     }
-  }, [value]);
+  }, [from, to, selectingEnd]);
 
   const monthNames = [
     'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
@@ -54,30 +63,46 @@ function DateFilterInput({ value, onChange }) {
   }
 
   function selectDay(day) {
-    const date = new Date(viewYear, viewMonth, day);
-    onChange(toInputDate(date));
+    const date = toInputDate(new Date(viewYear, viewMonth, day));
+    if (!selectingEnd || !from) {
+      onChange({ from: date, to: '' });
+      setSelectingEnd(true);
+      return;
+    }
+    if (date < from) return;
+    onChange({ from, to: date });
+    setSelectingEnd(false);
     setOpen(false);
   }
 
-  const selectedDay = value ? Number(value.split('-')[2]) : null;
-  const selectedMonth = value ? Number(value.split('-')[1]) - 1 : null;
-  const selectedYear = value ? Number(value.split('-')[0]) : null;
+  const today = toInputDate(new Date());
+  const selectedStart = from ? new Date(`${from}T00:00:00`) : null;
+  const selectedEnd = to ? new Date(`${to}T00:00:00`) : null;
+  const rangeComplete = Boolean(from && to);
+  const label = rangeComplete
+    ? `${formatDateRangeLabel(from)} - ${formatDateRangeLabel(to)}`
+    : from
+      ? `${formatDateRangeLabel(from)} - เลือกวันสิ้นสุด`
+      : 'เลือกช่วงวันที่';
 
   return (
     <div className="relative w-full">
       <div className="flex h-9 w-full items-center rounded-lg border border-zinc-200 bg-white focus-within:border-red-500 focus-within:ring-2 focus-within:ring-red-100">
         <input
           type="text"
-          value={formatDateForInput(value)}
+          value={label}
           readOnly
-          placeholder="DD/MM/YYYY"
-          aria-label="วันที่ วัน/เดือน/ปี"
+          placeholder="เลือกช่วงวันที่"
+          aria-label="ช่วงวันที่เริ่มต้นถึงวันที่สิ้นสุด"
           className="h-full min-w-0 flex-1 rounded-l-lg bg-transparent px-3 text-sm text-zinc-700 outline-none"
         />
         <button
           type="button"
-          onClick={() => setOpen(current => !current)}
-          aria-label="เปิดปฏิทินเลือกวันที่"
+          onClick={() => {
+            if (!open) setSelectingEnd(Boolean(from && !to));
+            setOpen(current => !current);
+          }}
+          aria-label="เปิดปฏิทินเลือกช่วงวันที่"
           aria-expanded={open}
           className="flex h-full w-10 items-center justify-center rounded-r-lg text-zinc-500 hover:bg-zinc-50 hover:text-red-600"
         >
@@ -89,10 +114,13 @@ function DateFilterInput({ value, onChange }) {
       </div>
 
       {open && (
-        <div className="absolute right-0 top-11 z-50 w-[280px] rounded-xl border border-zinc-200 bg-white p-3 shadow-xl">
+        <div className="absolute left-0 top-11 z-50 w-[290px] rounded-xl border border-zinc-200 bg-white p-3 shadow-xl">
+          <div className="mb-2 text-center text-xs text-zinc-500">
+            {selectingEnd && from ? 'เลือกวันที่สิ้นสุด (ต้องไม่ก่อนวันเริ่มต้น)' : 'เลือกวันที่เริ่มต้น'}
+          </div>
           <div className="mb-3 flex items-center justify-between">
             <button type="button" onClick={() => changeMonth(-1)} aria-label="เดือนก่อนหน้า" className="rounded-lg px-3 py-1.5 text-lg text-zinc-600 hover:bg-zinc-100">‹</button>
-            <div className="text-sm font-semibold text-zinc-800">{monthNames[viewMonth]} {viewYear}</div>
+            <div className="text-sm font-semibold text-zinc-800">{monthNames[viewMonth]} {viewYear + 543}</div>
             <button type="button" onClick={() => changeMonth(1)} aria-label="เดือนถัดไป" className="rounded-lg px-3 py-1.5 text-lg text-zinc-600 hover:bg-zinc-100">›</button>
           </div>
           <div className="mb-1 grid grid-cols-7 text-center text-xs font-medium text-zinc-500">
@@ -100,23 +128,42 @@ function DateFilterInput({ value, onChange }) {
           </div>
           <div className="grid grid-cols-7 gap-y-1 text-center">
             {calendarCells.map((day, index) => {
-              const isSelected = day === selectedDay && viewMonth === selectedMonth && viewYear === selectedYear;
-              const isToday = day === new Date().getDate() && viewMonth === new Date().getMonth() && viewYear === new Date().getFullYear();
-              return day ? (
-                <button
-                  key={index}
-                  type="button"
-                  onClick={() => selectDay(day)}
-                  className={`mx-auto flex h-8 w-8 items-center justify-center rounded-full text-xs transition ${isSelected ? 'bg-red-600 font-semibold text-white' : isToday ? 'border border-red-300 text-red-600' : 'text-zinc-700 hover:bg-red-50 hover:text-red-700'}`}
-                >
-                  {day}
-                </button>
-              ) : <span key={index} className="h-8" />;
+              if (!day) return <span key={index} className="h-8" />;
+              const date = toInputDate(new Date(viewYear, viewMonth, day));
+              const disabled = selectingEnd && from && date < from;
+              const inRange = from && to && date >= from && date <= to;
+              const isStart = date === from;
+              const isEnd = date === to;
+              const isToday = date === today;
+              const isOnlyDay = isStart && isEnd;
+              const rangeBandClass = inRange
+                ? `absolute inset-y-0 bg-red-100 ${isOnlyDay ? 'left-1/2 right-1/2' : isStart ? 'left-1/2 right-0' : isEnd ? 'left-0 right-1/2' : 'inset-x-0'}`
+                : '';
+              return (
+                <div key={index} className="relative flex h-8 items-center justify-center">
+                  {inRange && <span aria-hidden="true" className={rangeBandClass} />}
+                  <button
+                    type="button"
+                    disabled={Boolean(disabled)}
+                    onClick={() => selectDay(day)}
+                    className={`relative z-10 flex h-8 w-8 items-center justify-center rounded-full text-xs transition ${
+                      isStart || isEnd ? 'bg-red-600 font-semibold text-white'
+                        : inRange ? 'bg-transparent text-red-700'
+                        : disabled ? 'cursor-not-allowed text-zinc-300'
+                        : isToday ? 'border border-red-300 text-red-600'
+                        : 'text-zinc-700 hover:bg-red-50 hover:text-red-700'
+                    }`}
+                  >
+                    {day}
+                  </button>
+                </div>
+              );
             })}
           </div>
-          <div className="mt-2 flex justify-between border-t border-zinc-100 pt-2">
-            <button type="button" onClick={() => { onChange(''); setOpen(false); }} className="text-xs text-zinc-500 hover:text-red-600">ล้างวันที่</button>
-            <button type="button" onClick={() => { const today = new Date(); onChange(toInputDate(today)); setOpen(false); }} className="text-xs font-medium text-red-600 hover:text-red-700">วันนี้</button>
+          <div className="mt-2 flex items-center justify-between border-t border-zinc-100 pt-2">
+            <button type="button" onClick={() => { onChange({ from: '', to: '' }); setSelectingEnd(false); }} className="text-xs text-zinc-500 hover:text-red-600">ล้างช่วงวันที่</button>
+            <button type="button" onClick={() => { onChange({ from: today, to: today }); setSelectingEnd(false); setOpen(false); }} className="text-xs font-medium text-red-600 hover:text-red-700">วันนี้</button>
+            {rangeComplete && <button type="button" onClick={() => setOpen(false)} className="text-xs text-zinc-600 hover:text-zinc-900">เสร็จสิ้น</button>}
           </div>
         </div>
       )}
@@ -139,10 +186,7 @@ function formatDate(v) {
 }
 // แสดงวันที่ + เวลาแบบ DD/MM/YYYY HH:mm (ค.ศ. เหมือนช่องกรองวันที่) ตามเวลาไทย
 function formatDateTime(v) {
-  if (!v) return '-';
-  const d = new Date(v);
-  if (Number.isNaN(d.getTime())) return '-';
-  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(d).replace(',', '');
+  return formatThaiDateTime(v);
 }
 const PRIORITY_LABELS = { critical: 'วิกฤต', high: 'สูง', normal: 'ปกติ', low: 'ต่ำ' };
 function priorityLabel(v) { return PRIORITY_LABELS[String(v ?? '').trim().toLowerCase()] ?? (v || '-'); }
@@ -198,7 +242,7 @@ function ReportPage({ user, initialState = 'loading', onCreatePurchaseRequest, e
   const typeRows = useMemo(() => { const map = new Map(); assets.forEach(a => { const r = map.get(a.type) || { type: a.type, total: 0, available: 0, minStock: null, isLow: false }; r.total++; if (a.status === STATUS_IN_STOCK) r.available++; if (a.minStock != null) r.minStock = Math.max(r.minStock ?? 0, a.minStock); map.set(a.type, r); }); return Array.from(map.values()).map(r => ({ ...r, isLow: r.minStock != null && r.available < r.minStock })); }, [assets]);
   const typeSummary = typeRows.filter(r => (applied.category === ALL_CATEGORIES || r.type === applied.category) && (applied.stockStatus !== 'low' || r.isLow) && (applied.stockStatus !== 'normal' || !r.isLow));
   const stats = { total: assets.length, available: assets.filter(a => a.status === STATUS_IN_STOCK).length, lowCount: typeRows.filter(r => r.isLow).length }; stats.rate = stats.total ? stats.available / stats.total * 100 : 0;
-  function handleApply() { if (!filters.from || !filters.to || filters.from > filters.to) { alert('กรุณาระบุช่วงวันที่ให้ถูกต้อง'); return; } setApplied({ ...filters }); }
+  function handleApply() { if (!filters.from || !filters.to || filters.from > filters.to) { alert('กรุณาเลือกวันที่เริ่มต้นและวันที่สิ้นสุดให้ครบถ้วน'); return; } setApplied({ ...filters }); }
   function handleReset() { const next = defaultFilters(); setFilters(next); setApplied(next); }
   function showLowStock() { setFilters(p => ({ ...p, stockStatus: 'low' })); setApplied(p => ({ ...p, stockStatus: 'low' })); }
   function handleOrder() { onCreatePurchaseRequest?.(typeRows.filter(r => r.isLow)); }
@@ -206,7 +250,7 @@ function ReportPage({ user, initialState = 'loading', onCreatePurchaseRequest, e
 
   // ข้อมูลสำหรับตาราง / Excel / PDF ของทุกแท็บ ใช้ชุดเดียวกันตามตัวกรองที่กดใช้งานแล้ว
   function getReportData() {
-    const generatedAt = new Date().toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' });
+    const generatedAt = formatThaiDateTime(new Date());
     const createdBy = user?.name ?? user?.username ?? '-';
 
     if (type === 'stock') {
@@ -310,7 +354,7 @@ function ReportPage({ user, initialState = 'loading', onCreatePurchaseRequest, e
   return <div className="p-4 sm:p-6"><main><section className={`${CARD_CLASS} p-4 sm:p-5`}>
     <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-semibold text-zinc-800">{isStock ? 'รายงาน' : `รายงาน${REPORT_TABS.find(t => t.type === type)?.label || ''}`}</h2></div><div className="flex flex-wrap items-center gap-2"><button type="button" onClick={handleExportExcel} disabled={disabled} className={OUTLINE_BTN}>ส่งออก Excel</button><button type="button" onClick={handleExportPdf} disabled={disabled} className={OUTLINE_BTN}>ส่งออก PDF</button></div></div>
     <div className="mt-4 flex gap-1 overflow-x-auto border-b border-zinc-200">{REPORT_TABS.map(t => <button key={t.type} type="button" onClick={() => { if (t.type !== type) { setStatus('loading'); setReport({ items: [] }); setType(t.type); } }} className={`-mb-px flex flex-shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-[13px] transition-colors ${t.type === type ? 'border-red-600 font-medium text-zinc-800' : 'border-transparent text-zinc-500 hover:text-zinc-700'}`}>{t.label}</button>)}</div>
-    <div className="mt-4 flex w-full flex-wrap items-end gap-4"><FilterField label="ตั้งแต่วันที่"><DateFilterInput value={filters.from} onChange={value => setFilters(p => ({ ...p, from: value }))} /></FilterField><FilterField label="ถึงวันที่"><DateFilterInput value={filters.to} onChange={value => setFilters(p => ({ ...p, to: value }))} /></FilterField>{isStock && <><FilterField label="ประเภทอุปกรณ์"><select value={filters.category} onChange={e => setFilters({ ...filters, category: e.target.value })} className={FIELD_CLASS}><option value={ALL_CATEGORIES}>ทั้งหมด (All Categories)</option>{typeRows.map(r => <option key={r.type} value={r.type}>{r.type}</option>)}</select></FilterField><FilterField label="สถานะความพร้อมสต็อก"><select value={filters.stockStatus} onChange={e => setFilters({ ...filters, stockStatus: e.target.value })} className={FIELD_CLASS}>{STOCK_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></FilterField></>}<div className="flex items-center gap-2"><button type="button" onClick={handleApply} className="h-9 rounded-lg bg-red-600 px-4 text-sm font-medium text-white hover:bg-red-700">ดูรายงาน</button><button type="button" onClick={handleReset} className={OUTLINE_BTN}>ล้างค่า</button></div></div>
+    <div className="mt-4 flex w-full flex-wrap items-end gap-4"><FilterField label="ช่วงวันที่"><DateRangeFilterInput from={filters.from} to={filters.to} onChange={({ from, to }) => setFilters(p => ({ ...p, from, to }))} /></FilterField>{isStock && <><FilterField label="ประเภทอุปกรณ์"><select value={filters.category} onChange={e => setFilters({ ...filters, category: e.target.value })} className={FIELD_CLASS}><option value={ALL_CATEGORIES}>ทั้งหมด (All Categories)</option>{typeRows.map(r => <option key={r.type} value={r.type}>{r.type}</option>)}</select></FilterField><FilterField label="สถานะความพร้อมสต็อก"><select value={filters.stockStatus} onChange={e => setFilters({ ...filters, stockStatus: e.target.value })} className={FIELD_CLASS}>{STOCK_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></FilterField></>}<div className="flex items-center gap-2"><button type="button" onClick={handleApply} className="h-9 rounded-lg bg-red-600 px-4 text-sm font-medium text-white hover:bg-red-700">ดูรายงาน</button><button type="button" onClick={handleReset} className={OUTLINE_BTN}>ล้างค่า</button></div></div>
     {status === 'error' ? <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4"><p className="text-sm font-medium text-red-700">ไม่สามารถโหลดรายงานได้</p><button type="button" onClick={loadReport} className="mt-3 rounded-lg bg-red-600 px-4 py-2 text-sm text-white">ลองใหม่</button></div> : <>{isStock && <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"><StatTile tone="sky" label="อุปกรณ์ทั้งหมดในระบบ" value={stats.total}>{report?.summary?.new_this_month != null ? `+${report.summary.new_this_month} รายการ เพิ่มเข้าคลังเดือนนี้` : 'ข้อมูลอุปกรณ์ทั้งหมดในระบบ'}</StatTile><StatTile tone="emerald" label="คงเหลือพร้อมใช้งาน" value={stats.available}><span className="mr-1.5 rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700">{stats.rate.toFixed(1)}%</span>อัตราความพร้อมใช้งาน</StatTile><StatTile tone="red" label="สต็อกต่ำกว่าเกณฑ์" value={stats.lowCount}><button type="button" onClick={showLowStock} className="font-medium text-red-600 hover:underline">ดูรายการ →</button></StatTile><StatTile tone="amber" label="ถูกเบิกใช้ / ส่งซ่อม" value={activityCounts.loading ? '...' : activityCounts.borrowed == null || activityCounts.inRepair == null ? '—' : activityCounts.borrowed + activityCounts.inRepair}><p>เบิกใช้ {activityCounts.borrowed ?? '—'} | ส่งซ่อม {activityCounts.inRepair ?? '—'} รายการ</p>{activityCounts.error && <p className="mt-1 text-red-600">โหลดข้อมูลบางส่วนไม่สำเร็จ <button type="button" onClick={loadActivityCounts} className="underline">ลองใหม่</button></p>}</StatTile></div>}{isStock && !loading && stats.lowCount > 0 && <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-100 bg-red-50 px-4 py-2.5 text-xs text-red-700"><p><b>ข้อแนะนำ:</b> พบอุปกรณ์ต่ำกว่าเกณฑ์ความปลอดภัย {stats.lowCount} ประเภท แนะนำให้เปิดใบขอจัดซื้อล่วงหน้า</p><button type="button" onClick={handleOrder} className="font-semibold text-red-600 hover:underline">สร้างใบขอซื้อทันที →</button></div>}<div className="mt-4 overflow-hidden rounded-xl border border-zinc-200">{isStock ? <ReportTable headers={['ประเภท', 'ทั้งหมด', 'คงเหลือ', 'ต่ำกว่ากำหนด']} rows={typeSummary.map(r => [r.type, r.total, r.available, r.isLow ? 'ต่ำกว่ากำหนด' : '-'])} loading={loading} /> : <ReportTable headers={activityData.headers} rows={activityData.rows} loading={loading} />}</div></>}
   </section></main></div>;
 }

@@ -1,45 +1,40 @@
 import React from 'react';
+import { formatThaiDate, formatThaiDateTime } from '../../utils/dateFormatter';
 
 import {
     ArchiveBoxIcon,
     ClipboardDocumentListIcon,
 } from '@heroicons/react/24/outline';
 
-function formatThaiDate(dateStr, withYear = true) {
+function formatBorrowDate(dateStr, withYear = true) {
     if (!dateStr) return null;
-    const d = new Date(dateStr);
-    if (Number.isNaN(d.getTime())) return null;
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    if (!withYear) return `${d.getDate()}/${month}`;
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${day}/${month}/${d.getFullYear() + 543}`;
+    if (!withYear) {
+        const fullDate = formatThaiDate(dateStr, null);
+        return fullDate ? fullDate.split('/').slice(0, 2).join('/') : null;
+    }
+    return formatThaiDate(dateStr, null);
 }
 
-function formatThaiDateTime(dateStr) {
-    if (!dateStr) return null;
-    const d = new Date(dateStr);
-    if (Number.isNaN(d.getTime())) return null;
-    const datePart = formatThaiDate(dateStr);
-    const hours = String(d.getHours()).padStart(2, '0');
-    const minutes = String(d.getMinutes()).padStart(2, '0');
-    return `${datePart} ${hours}:${minutes} น.`;
+function formatBorrowDateTime(dateStr) {
+    return formatThaiDateTime(dateStr, null);
 }
+
 
 function buildMetaLine(item) {
     const parts = [`ผู้ขอ: ${item.borrower_name}`, item.borrow_type];
 
     if (item.status === 'คืนแล้ว') {
-        const confirmedAt = formatThaiDateTime(item.returned_at);
+        const confirmedAt = formatBorrowDateTime(item.returned_at);
         parts.push(confirmedAt ? `รับคืน ${confirmedAt}` : 'คืนแล้ว');
     } else if (item.status === 'รอตรวจรับคืน') {
-        const submittedAt = formatThaiDateTime(item.return_submitted_at);
+        const submittedAt = formatBorrowDateTime(item.return_submitted_at);
         parts.push(submittedAt ? `ผู้ใช้ส่งคืน ${submittedAt}` : 'รอตรวจรับคืน');
     } else if (item.borrow_type === 'เบิกชั่วคราว' && item.return_date) {
-        const start = formatThaiDate(item.borrow_date || item.created_at, false);
-        const end = formatThaiDate(item.return_date);
+        const start = formatBorrowDate(item.borrow_date || item.created_at, false);
+        const end = formatBorrowDate(item.return_date);
         parts.push(start && end ? `${start} - ${end}` : end);
     } else {
-        const requestedOn = formatThaiDate(item.borrow_date || item.created_at);
+        const requestedOn = formatBorrowDate(item.borrow_date || item.created_at);
         if (requestedOn) parts.push(requestedOn);
     }
 

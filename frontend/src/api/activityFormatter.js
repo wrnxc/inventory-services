@@ -1,3 +1,4 @@
+import { formatThaiDateTime } from '../utils/dateFormatter';
 import { listBorrowRequests } from './borrowClient';
 
 const resources = { equipment: 'อุปกรณ์', equipment_type: 'ประเภทอุปกรณ์', borrow_request: 'คำขอเบิก', repair_ticket: 'รายการแจ้งซ่อม', user: 'บัญชีผู้ใช้', session: 'เซสชัน' };
@@ -24,7 +25,7 @@ export function formatActivity(log, users = [], borrows = []) {
   const resourceText = resource === 'borrow_request'
     ? (requestNo != null && String(requestNo).trim() ? `เลขที่คำขอเบิก: ${requestNo} · ` : Number(log.resource_id) > 0 ? `เลขที่คำขอเบิก: ไม่พบข้อมูล (รหัสภายใน: ${log.resource_id}) · ` : '')
     : Number(log.resource_id) > 0 ? `รหัส${label}: ${log.resource_id} · ` : '';
-  return { id: log.id, ts, title, sub: `${resourceText}ผู้ดำเนินการ: ${username || `รหัสผู้ใช้: ${log.user_id ?? '-'}`}${role ? ` (${role})` : ''}`, time: Number.isFinite(ts) ? new Date(ts).toLocaleString('th-TH', {timeZone:'Asia/Bangkok'}) : 'ไม่ระบุเวลา' };
+  return { id: log.id, ts, title, sub: `${resourceText}ผู้ดำเนินการ: ${username || `รหัสผู้ใช้: ${log.user_id ?? '-'}`}${role ? ` (${role})` : ''}`, time: Number.isFinite(ts) ? formatThaiDateTime(ts, 'ไม่ระบุเวลา') : 'ไม่ระบุเวลา' };
 }
 export function formatActivities(logs, users = [], borrows = []) {
   return logs.map(log => formatActivity(log, users, borrows)).sort((a,b) => (Number.isFinite(b.ts) ? b.ts : -Infinity) - (Number.isFinite(a.ts) ? a.ts : -Infinity) || Number(b.id)-Number(a.id));

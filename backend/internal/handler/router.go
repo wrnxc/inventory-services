@@ -9,10 +9,15 @@ import (
 )
 
 func NewRouter(db *sql.DB) *gin.Engine {
+	return NewRouterWithOrigins(db, []string{"http://localhost:3000"})
+}
+
+// NewRouterWithOrigins preserves all routes and restricts credentialed CORS.
+func NewRouterWithOrigins(db *sql.DB, origins []string) *gin.Engine {
 	router := gin.Default()
 
 	router.Use(cors.New(cors.Config{
-		AllowOrigins: []string{"http://localhost:3000"},
+		AllowOrigins: origins,
 		AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		// X-Session-User ไม่ใช้แล้ว - session มากับ httpOnly cookie อัตโนมัติ
 		// AllowCredentials: true คือตัวที่สำคัญ ทำให้ browser แนบ cookie ข้าม origin ได้
@@ -56,6 +61,17 @@ func NewRouter(db *sql.DB) *gin.Engine {
 		api.GET("/repair-tickets/:id", GetRepairTicketHandler(db))
 		api.PUT("/repair-tickets/:id/status", UpdateRepairTicketStatusHandler(db))
 		api.GET("/activity-logs", ListActivityLogsHandler(db))
+	}
+
+	// User Management: ต้องผ่านทั้ง RequireAuth และ System Admin authorization
+	users := api.Group("/users")
+	users.Use(RequireSystemAdmin())
+	{
+		users.GET("", ListManagedUsersHandler(db))
+		users.POST("", CreateManagedUserHandler(db))
+		users.PUT("/:id", UpdateManagedUserHandler(db))
+		users.PUT("/:id/status", UpdateManagedUserStatusHandler(db))
+		users.PUT("/:id/password", ResetManagedUserPasswordHandler(db))
 	}
 
 	return router

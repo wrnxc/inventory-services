@@ -8,6 +8,8 @@ import (
 	"github.com/lib/pq"
 	"strings"
 	"time"
+
+	"github.com/wrnxc/inventory-service/internal/timeutil"
 )
 
 type BorrowRequest struct {
@@ -113,7 +115,7 @@ func GetBorrowRequestByID(ctx context.Context, db *sql.DB, id int) (*BorrowReque
 	}
 	// Derived overdue status: temporary borrow that is approved and past return_date
 	if item.BorrowType == "เบิกชั่วคราว" && item.Status == "อนุมัติ" && item.ReturnDate.Valid {
-		if item.ReturnDate.Time.Before(time.Now()) {
+		if timeutil.IsPastDate(item.ReturnDate.Time, time.Now()) {
 			item.Status = "เกินกำหนดคืน"
 		}
 	}
@@ -148,7 +150,7 @@ func ListBorrowRequests(ctx context.Context, db *sql.DB, status string, equipmen
 		s := strings.TrimSpace(status)
 		// support derived 'เกินกำหนดคืน' status: either stored as such OR computed from temporary approved past return_date
 		if s == "เกินกำหนดคืน" {
-			conditions = append(conditions, "(status = 'เกินกำหนดคืน' OR (borrow_type = 'เบิกชั่วคราว' AND status = 'อนุมัติ' AND return_date < CURRENT_DATE))")
+			conditions = append(conditions, "(status = 'เกินกำหนดคืน' OR (borrow_type = 'เบิกชั่วคราว' AND status = 'อนุมัติ' AND return_date < (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date))")
 		} else {
 			conditions = append(conditions, "status = $"+fmt.Sprintf("%d", len(args)+1))
 			args = append(args, s)
@@ -200,7 +202,7 @@ func ListBorrowRequests(ctx context.Context, db *sql.DB, status string, equipmen
 		}
 		// apply derived overdue status when reading rows
 		if item.BorrowType == "เบิกชั่วคราว" && item.Status == "อนุมัติ" && item.ReturnDate.Valid {
-			if item.ReturnDate.Time.Before(time.Now()) {
+			if timeutil.IsPastDate(item.ReturnDate.Time, time.Now()) {
 				item.Status = "เกินกำหนดคืน"
 			}
 		}

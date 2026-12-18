@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { listUsers, createUser, updateUser, updateUserStatus, resetUserPassword } from '../api/userClient';
+import { formatThaiDateTime } from '../utils/dateFormatter';
+import ConfirmModal from '../components/modal/ConfirmModal';
+import ResponseModal from '../components/modal/ResponseModal';
 import {
     ArrowPathIcon,
-    CheckCircleIcon,
     EllipsisVerticalIcon,
-    ExclamationTriangleIcon,
     EyeIcon,
     EyeSlashIcon,
     KeyIcon,
@@ -26,21 +28,18 @@ import {
 const ROLES = {
     system_admin: {
         label: 'System Admin',
-        hint: 'จัดการผู้ใช้และตั้งค่าระบบ',
         badge: 'bg-red-50 text-red-700 ring-red-200',
         avatar: 'bg-red-100 text-red-700',
         Icon: ShieldCheckIcon,
     },
     admin: {
         label: 'Admin',
-        hint: 'จัดการอุปกรณ์และอนุมัติเบิก-คืน',
         badge: 'bg-amber-50 text-amber-700 ring-amber-200',
         avatar: 'bg-amber-100 text-amber-700',
         Icon: WrenchScrewdriverIcon,
     },
     user: {
         label: 'User',
-        hint: 'ขอเบิก-คืนและแจ้งซ่อม',
         badge: 'bg-zinc-100 text-zinc-600 ring-zinc-200',
         avatar: 'bg-zinc-100 text-zinc-600',
         Icon: UserIcon,
@@ -55,25 +54,11 @@ const TABS = [
     { key: 'inactive', label: 'ถูกระงับ', match: (u) => !u.is_active },
 ];
 
-// mock — แทนที่ด้วยข้อมูลจาก API (เช่น listUsers จาก ../api/userClient)
-const INITIAL_USERS = [
-    { id: 1, username: 'systemadmin', role: 'system_admin', is_active: true, created_at: '2026-10-03T14:22:47+07:00', updated_at: '2026-10-03T14:22:47+07:00' },
-    { id: 2, username: 'admin', role: 'admin', is_active: true, created_at: '2026-10-03T14:22:47+07:00', updated_at: '2026-10-03T14:22:47+07:00' },
-    { id: 3, username: 'user', role: 'user', is_active: true, created_at: '2026-10-03T14:22:48+07:00', updated_at: '2026-10-03T14:22:48+07:00' },
-];
-
 const inputCls =
     'h-9 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-800 outline-none transition placeholder:text-zinc-400 focus:border-red-500 focus:ring-2 focus:ring-red-100 disabled:bg-zinc-100 disabled:text-zinc-400';
 
 function formatDate(iso) {
-    if (!iso) return '-';
-    return new Date(iso).toLocaleString('th-TH', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-    });
+    return formatThaiDateTime(iso);
 }
 
 function generatePassword(length = 12) {
@@ -241,7 +226,7 @@ function PasswordField({ value, onChange, placeholder, onGenerate }) {
                     onChange={onChange}
                     placeholder={placeholder}
                     autoComplete="new-password"
-                    className={`${inputCls} pr-9`}
+                    className={`${inputCls} pr-9 [&::-ms-reveal]:hidden [&::-ms-clear]:hidden`}
                 />
                 <button
                     type="button"
@@ -252,20 +237,6 @@ function PasswordField({ value, onChange, placeholder, onGenerate }) {
                     {show ? <EyeSlashIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
                 </button>
             </div>
-            {onGenerate ? (
-                <button
-                    type="button"
-                    onClick={() => {
-                        onGenerate();
-                        setShow(true);
-                    }}
-                    title="สุ่มรหัสผ่าน"
-                    className="inline-flex h-9 items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50"
-                >
-                    <ArrowPathIcon className="h-4 w-4" />
-                    สุ่ม
-                </button>
-            ) : null}
         </div>
     );
 }
@@ -369,16 +340,16 @@ function UserFormDialog({ target, existing, locked, onSave, onClose }) {
                             onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
                             disabled={isEdit}
                             autoFocus={!isEdit}
-                            placeholder="เช่น somchai.k"
+                            placeholder="ชื่อผู้ใช้"
                         />
                     </Field>
 
                     {!isEdit ? (
-                        <Field label="รหัสผ่านเริ่มต้น" required error={errors.password} hint="อย่างน้อย 8 ตัวอักษร — แจ้งผู้ใช้ให้เปลี่ยนหลังเข้าสู่ระบบครั้งแรก">
+                        <Field label="รหัสผ่าน" required error={errors.password} hint="อย่างน้อย 8 ตัวอักษร">
                             <PasswordField
                                 value={form.password}
                                 onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                                placeholder="กรอกหรือกดสุ่มรหัสผ่าน"
+                                placeholder="รหัสผ่าน"
                                 onGenerate={() => setForm((f) => ({ ...f, password: generatePassword() }))}
                             />
                         </Field>
@@ -416,20 +387,6 @@ function UserFormDialog({ target, existing, locked, onSave, onClose }) {
                             </p>
                         ) : null}
                     </div>
-
-                    <label className={`flex items-center justify-between rounded-lg border border-zinc-200 px-3.5 py-3 ${locked ? 'opacity-50' : ''}`}>
-                        <div>
-                            <div className="text-[13px] font-medium text-zinc-700">เปิดใช้งานบัญชี</div>
-                            <div className="text-xs text-zinc-400">ปิดเพื่อระงับการเข้าสู่ระบบชั่วคราว</div>
-                        </div>
-                        <input
-                            type="checkbox"
-                            className="h-4 w-4 accent-red-600"
-                            checked={form.is_active}
-                            disabled={locked}
-                            onChange={(e) => setForm((f) => ({ ...f, is_active: e.target.checked }))}
-                        />
-                    </label>
                 </div>
                 <DialogFooter onClose={onClose} submitLabel={isEdit ? 'บันทึกการแก้ไข' : 'สร้างผู้ใช้งาน'} />
             </form>
@@ -451,14 +408,14 @@ function ResetPasswordDialog({ target, onSave, onClose }) {
         <Modal title="รีเซ็ตรหัสผ่าน" subtitle={`@${target.username}`} onClose={onClose} width="max-w-md">
             <form onSubmit={submit}>
                 <div className="space-y-3 px-5 py-5">
-                    <Field label="รหัสผ่านใหม่" required error={error} hint="แจ้งรหัสผ่านใหม่ให้ผู้ใช้โดยตรง และแนะนำให้เปลี่ยนหลังเข้าสู่ระบบ">
+                    <Field label="รหัสผ่านใหม่" required error={error}>
                         <PasswordField
                             value={password}
                             onChange={(e) => {
                                 setPassword(e.target.value);
                                 setError('');
                             }}
-                            placeholder="กรอกหรือกดสุ่มรหัสผ่าน"
+                            placeholder="รหัสผ่านใหม่"
                             onGenerate={() => {
                                 setPassword(generatePassword());
                                 setError('');
@@ -472,34 +429,6 @@ function ResetPasswordDialog({ target, onSave, onClose }) {
     );
 }
 
-function DeleteDialog({ target, onConfirm, onClose }) {
-    return (
-        <Modal title="ลบผู้ใช้งาน" onClose={onClose} width="max-w-md">
-            <form
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    onConfirm();
-                }}
-            >
-                <div className="flex gap-3 px-5 py-5">
-                    <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600">
-                        <ExclamationTriangleIcon className="h-5 w-5" />
-                    </div>
-                    <div className="text-sm text-zinc-600">
-                        <p>
-                            ต้องการลบบัญชี <b className="text-zinc-900">@{target.username}</b> ใช่หรือไม่?
-                        </p>
-                        <p className="mt-1.5 text-xs text-zinc-400">
-                            การลบไม่สามารถกู้คืนได้ และอาจกระทบประวัติเบิก-คืนที่อ้างอิงบัญชีนี้
-                            หากต้องการเก็บประวัติไว้ ให้ใช้การระงับบัญชีแทน
-                        </p>
-                    </div>
-                </div>
-                <DialogFooter onClose={onClose} submitLabel="ลบผู้ใช้งาน" danger />
-            </form>
-        </Modal>
-    );
-}
 
 /* ------------------------------------------------------------------ */
 /* Page                                                                */
@@ -507,17 +436,35 @@ function DeleteDialog({ target, onConfirm, onClose }) {
 function UserManagementPage({ user }) {
     const isSystemAdmin = user?.role === 'system_admin';
 
-    const [users, setUsers] = useState(INITIAL_USERS);
+    const [users, setUsers] = useState([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
     const [activeTab, setActiveTab] = useState('all');
     const [search, setSearch] = useState('');
-    const [dialog, setDialog] = useState(null); // { type: 'form' | 'reset' | 'delete', target? }
-    const [notice, setNotice] = useState('');
+    const [dialog, setDialog] = useState(null); // { type: 'form' | 'reset', target? }
+    const [confirmState, setConfirmState] = useState(null);
+    const [responseState, setResponseState] = useState(null);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    async function refreshUsers() {
+        setIsLoading(true);
+        setLoadError('');
+        try {
+            const result = await listUsers();
+            if (!Array.isArray(result)) throw new Error('รูปแบบข้อมูลผู้ใช้จาก Server ไม่ถูกต้อง');
+            setUsers(result);
+        } catch (error) {
+            setLoadError(error.message || 'ไม่สามารถโหลดรายชื่อผู้ใช้ได้');
+        } finally {
+            setIsLoading(false);
+        }
+    }
 
     useEffect(() => {
-        if (!notice) return undefined;
-        const t = setTimeout(() => setNotice(''), 3500);
-        return () => clearTimeout(t);
-    }, [notice]);
+        if (isSystemAdmin) refreshUsers();
+        // โหลดรายชื่อผู้ใช้เมื่อเปิดหน้านี้ในฐานะ System Admin
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isSystemAdmin]);
 
     const activeSystemAdmins = useMemo(
         () => users.filter((u) => u.role === 'system_admin' && u.is_active),
@@ -552,58 +499,118 @@ function UserManagementPage({ user }) {
                 <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white py-20 text-center shadow-sm">
                     <LockClosedIcon className="h-9 w-9 text-red-400" />
                     <p className="text-sm font-semibold text-zinc-800">ไม่มีสิทธิ์เข้าถึงหน้านี้</p>
-                    <p className="text-xs text-zinc-400">เฉพาะ System Admin เท่านั้นที่จัดการผู้ใช้งานได้</p>
+                    <p className="text-xs text-zinc-400">เฉพาะ System Admin เท่านั้น</p>
                 </div>
             </div>
         );
     }
 
     const closeDialog = () => setDialog(null);
-    const nowIso = () => new Date().toISOString();
+
+    function askForConfirmation({ title, description, confirmLabel = 'ยืนยัน', action }) {
+        setConfirmState({ title, description, confirmLabel, action });
+    }
+
+    async function runConfirmedAction() {
+        if (!confirmState || isSubmitting) return;
+        setIsSubmitting(true);
+        try {
+            const successMessage = await confirmState.action();
+            setConfirmState(null);
+            setResponseState({
+                type: 'success',
+                title: 'ดำเนินการสำเร็จ',
+                description: successMessage || 'ระบบบันทึกข้อมูลเรียบร้อยแล้ว',
+            });
+        } catch (error) {
+            setConfirmState(null);
+            setResponseState({
+                type: 'error',
+                title: 'ดำเนินการไม่สำเร็จ',
+                description: error?.message || 'เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง',
+            });
+        } finally {
+            setIsSubmitting(false);
+        }
+    }
 
     function handleSave(data) {
-        if (dialog.target) {
-            const { username, ...changes } = data; // username แก้ไม่ได้
-            setUsers((list) =>
-                list.map((u) => (u.id === dialog.target.id ? { ...u, ...changes, updated_at: nowIso() } : u))
-            );
-            setNotice(`บันทึกการแก้ไข @${username} แล้ว`);
-        } else {
-            const { password, ...rest } = data; // ส่ง password ไป backend ให้ hash
-            setUsers((list) => [...list, { ...rest, id: Date.now(), created_at: nowIso(), updated_at: nowIso() }]);
-            setNotice(`สร้างผู้ใช้ @${rest.username} แล้ว`);
-        }
-        closeDialog();
+        const target = dialog?.target;
+        const isEdit = Boolean(target);
+        askForConfirmation({
+            title: isEdit ? 'ยืนยันการแก้ไขผู้ใช้งาน' : 'ยืนยันการเพิ่มผู้ใช้งาน',
+            description: isEdit
+                ? `ต้องการบันทึกการเปลี่ยนแปลงข้อมูลของ @${target.username} ใช่หรือไม่?`
+                : `ต้องการสร้างบัญชีผู้ใช้ @${data.username} ใช่หรือไม่?`,
+            confirmLabel: isEdit ? 'ยืนยันการแก้ไข' : 'ยืนยันการเพิ่ม',
+            action: async () => {
+                if (isEdit) {
+                    await updateUser(target.id, { username: data.username, role: data.role });
+                    if (data.is_active !== target.is_active) {
+                        await updateUserStatus(target.id, data.is_active);
+                    }
+                } else {
+                    await createUser(data);
+                }
+                closeDialog();
+                await refreshUsers();
+                return isEdit
+                    ? `บันทึกการแก้ไขบัญชี @${data.username} เรียบร้อยแล้ว`
+                    : `สร้างบัญชี @${data.username} เรียบร้อยแล้ว`;
+            },
+        });
     }
 
     function handleToggleActive(u) {
-        setUsers((list) =>
-            list.map((x) => (x.id === u.id ? { ...x, is_active: !x.is_active, updated_at: nowIso() } : x))
-        );
-        setNotice(u.is_active ? `ระงับบัญชี @${u.username} แล้ว` : `เปิดใช้งานบัญชี @${u.username} แล้ว`);
+        const nextActive = !u.is_active;
+        askForConfirmation({
+            title: nextActive ? 'ยืนยันการเปิดใช้งานบัญชี' : 'ยืนยันการระงับบัญชี',
+            description: nextActive
+                ? `ต้องการเปิดใช้งานบัญชี @${u.username} อีกครั้งใช่หรือไม่?`
+                : `ต้องการระงับบัญชี @${u.username} ใช่หรือไม่? ผู้ใช้จะไม่สามารถเข้าสู่ระบบได้`,
+            confirmLabel: nextActive ? 'เปิดใช้งานบัญชี' : 'ระงับบัญชี',
+            action: async () => {
+                await updateUserStatus(u.id, nextActive);
+                await refreshUsers();
+                return nextActive
+                    ? `เปิดใช้งานบัญชี @${u.username} เรียบร้อยแล้ว`
+                    : `ระงับบัญชี @${u.username} เรียบร้อยแล้ว`;
+            },
+        });
     }
 
-    function handleResetPassword() {
-        // TODO: เรียก API รีเซ็ตรหัสผ่าน (ส่ง password ใหม่ให้ backend hash)
-        setNotice(`ตั้งรหัสผ่านใหม่ให้ @${dialog.target.username} แล้ว`);
-        closeDialog();
+    function handleResetPassword(password) {
+        const target = dialog?.target;
+        if (!target) return;
+        askForConfirmation({
+            title: 'ยืนยันการรีเซ็ตรหัสผ่าน',
+            description: `ต้องการกำหนดรหัสผ่านใหม่ให้บัญชี @${target.username} ใช่หรือไม่? Session เดิมของผู้ใช้นี้จะถูกยกเลิก`,
+            confirmLabel: 'ยืนยันรีเซ็ตรหัสผ่าน',
+            action: async () => {
+                await resetUserPassword(target.id, password);
+                closeDialog();
+                await refreshUsers();
+                return `รีเซ็ตรหัสผ่านของ @${target.username} เรียบร้อยแล้ว`;
+            },
+        });
     }
 
-    function handleDelete() {
-        setUsers((list) => list.filter((u) => u.id !== dialog.target.id));
-        setNotice(`ลบผู้ใช้ @${dialog.target.username} แล้ว`);
-        closeDialog();
+    function handleDelete(target) {
+        askForConfirmation({
+            title: 'ยืนยันการระงับบัญชี',
+            description: `ต้องการระงับบัญชี @${target.username} ใช่หรือไม่? ระบบจะเก็บข้อมูลผู้ใช้และประวัติการทำรายการไว้ ไม่ได้ลบข้อมูลถาวร`,
+            confirmLabel: 'ระงับบัญชี',
+            action: async () => {
+                await updateUserStatus(target.id, false);
+                await refreshUsers();
+                return `ระงับบัญชี @${target.username} เรียบร้อยแล้ว`;
+            },
+        });
     }
+
 
     return (
         <div className="p-4 sm:p-6">
-            {notice ? (
-                <div className="mb-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-700">
-                    <CheckCircleIcon className="h-4 w-4 flex-shrink-0" />
-                    <span>{notice}</span>
-                </div>
-            ) : null}
-
             <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-5">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -658,7 +665,14 @@ function UserManagementPage({ user }) {
                     ))}
                 </div>
 
-                {visibleItems.length === 0 ? (
+                {isLoading ? (
+                    <div className="py-16 text-center text-sm text-zinc-500">กำลังโหลดรายชื่อผู้ใช้จากฐานข้อมูล...</div>
+                ) : loadError ? (
+                    <div className="py-12 text-center">
+                        <p className="text-sm text-red-600">{loadError}</p>
+                        <button type="button" onClick={refreshUsers} className="mt-3 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm">ลองอีกครั้ง</button>
+                    </div>
+                ) : visibleItems.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-center">
                         <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-zinc-100 text-zinc-400">
                             <UsersIcon className="h-5 w-5" />
@@ -734,7 +748,7 @@ function UserManagementPage({ user }) {
                                                         locked={locked}
                                                         onEdit={() => setDialog({ type: 'form', target: u })}
                                                         onReset={() => setDialog({ type: 'reset', target: u })}
-                                                        onDelete={() => setDialog({ type: 'delete', target: u })}
+                                                        onDelete={() => handleDelete(u)}
                                                     />
                                                 </div>
                                             </td>
@@ -759,8 +773,24 @@ function UserManagementPage({ user }) {
             {dialog?.type === 'reset' ? (
                 <ResetPasswordDialog target={dialog.target} onSave={handleResetPassword} onClose={closeDialog} />
             ) : null}
-            {dialog?.type === 'delete' ? (
-                <DeleteDialog target={dialog.target} onConfirm={handleDelete} onClose={closeDialog} />
+            {confirmState ? (
+                <ConfirmModal
+                    title={confirmState.title}
+                    description={confirmState.description}
+                    confirmLabel={confirmState.confirmLabel}
+                    cancelLabel="ยกเลิก"
+                    loading={isSubmitting}
+                    onConfirm={runConfirmedAction}
+                    onCancel={() => (isSubmitting ? null : setConfirmState(null))}
+                />
+            ) : null}
+            {responseState ? (
+                <ResponseModal
+                    type={responseState.type}
+                    title={responseState.title}
+                    description={responseState.description}
+                    onClose={() => setResponseState(null)}
+                />
             ) : null}
         </div>
     );

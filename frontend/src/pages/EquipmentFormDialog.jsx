@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { formatThaiDateTime } from '../utils/dateFormatter';
 
 import ConfirmModal from '../components/modal/ConfirmModal';
 import { listEquipmentTypes } from '../api/equipmentTypesClient';
@@ -435,8 +436,8 @@ function EquipmentFormDialog({ mode, item, onClose, onSubmit }) {
 
             {showMetaFooter ? (
               <div className="mt-5 flex flex-wrap gap-x-6 gap-y-1 border-t border-zinc-100 pt-4 text-xs text-zinc-400">
-                <span>สร้างเมื่อ: {item?.created_at || '-'}</span>
-                <span>แก้ไขล่าสุด: {item?.updated_at || '-'}</span>
+                <span>สร้างเมื่อ: {formatThaiDateTime(item?.created_at)}</span>
+                <span>แก้ไขล่าสุด: {formatThaiDateTime(item?.updated_at)}</span>
               </div>
             ) : null}
 

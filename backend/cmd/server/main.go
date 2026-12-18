@@ -7,30 +7,61 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/joho/godotenv"
 	"github.com/wrnxc/inventory-service/internal/db"
 	"github.com/wrnxc/inventory-service/internal/handler"
 )
 
 func main() {
-	ctx := context.Background()
-
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		dsn = "host=localhost port=5432 user=admin password=password1234 dbname=inventory_service sslmode=disable"
+	// โหลดค่าจากไฟล์ .env
+	if err := godotenv.Load(); err != nil && !os.IsNotExist(err) {
+		log.Fatal("Unable to load .env file")
 	}
 
-	dbConn, err := db.Open(ctx, db.Config{DSN: dsn})
+	// อ่านค่าการตั้งค่าระบบ
+	cfg, err := loadConfig(os.Getenv)
 	if err != nil {
-		log.Fatalf("open database: %v", err)
+		log.Fatal(err)
 	}
+
+	// เชื่อมต่อฐานข้อมูล
+	ctx, cancel := context.WithTimeout(
+		context.Background(),
+		90*time.Second,
+	)
+
+	dbConn, err := db.Open(ctx, db.Config{
+		DSN:                    cfg.DSN,
+		MaxOpenConns:           5,
+		MaxIdleConns:           2,
+		ConnMaxLifetime:        30 * time.Minute,
+		DevelopmentSeeds:       cfg.Development,
+		BootstrapAdminPassword: cfg.BootstrapPassword,
+	})
+
+	cancel()
+
+	if err != nil {
+		log.Fatalf("database startup: %v", err)
+	}
+
 	defer dbConn.Close()
 
+	// กำหนดอายุ Session
 	if hours := os.Getenv("SESSION_TTL_HOURS"); hours != "" {
 		if parsedHours, err := strconv.Atoi(hours); err == nil && parsedHours > 0 {
-			handler.ConfigureSessionTTL(time.Duration(parsedHours) * time.Hour)
+			handler.ConfigureSessionTTL(
+				time.Duration(parsedHours) * time.Hour,
+			)
 		}
 	}
 
-	router := handler.NewRouter(dbConn)
-	log.Fatal(router.Run(":8080"))
+	// สร้าง Router
+	router := handler.NewRouterWithOrigins(
+		dbConn,
+		cfg.AllowedOrigins,
+	)
+
+	// เริ่ม Gin Server
+	log.Fatal(router.Run("0.0.0.0:" + cfg.Port))
 }

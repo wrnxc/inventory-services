@@ -6,23 +6,26 @@ import (
 	"fmt"
 	"time"
 
-	_ "github.com/lib/pq"
+	"github.com/lib/pq"
 )
 
 // Config captures the database settings used by the migration layer.
 type Config struct {
-	DSN             string
-	MaxOpenConns    int
-	MaxIdleConns    int
-	ConnMaxLifetime time.Duration
+	DSN                    string
+	MaxOpenConns           int
+	MaxIdleConns           int
+	ConnMaxLifetime        time.Duration
+	DevelopmentSeeds       bool
+	BootstrapAdminPassword string
 }
 
 // Open opens a PostgreSQL connection and applies the schema migration.
 func Open(ctx context.Context, cfg Config) (*sql.DB, error) {
-	db, err := sql.Open("postgres", cfg.DSN)
+	connector, err := pq.NewConnector(cfg.DSN)
 	if err != nil {
-		return nil, fmt.Errorf("open postgres database: %w", err)
+		return nil, fmt.Errorf("open postgres database: invalid connection configuration")
 	}
+	db := sql.OpenDB(sessionConnector{Connector: connector})
 
 	if cfg.MaxOpenConns > 0 {
 		db.SetMaxOpenConns(cfg.MaxOpenConns)
@@ -36,10 +39,16 @@ func Open(ctx context.Context, cfg Config) (*sql.DB, error) {
 
 	if err := db.PingContext(ctx); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("ping postgres database: %w", err)
+		return nil, fmt.Errorf("ping postgres database failed; check host, port, credentials, TLS and network")
 	}
 
-	if err := Migrate(ctx, db); err != nil {
+	seed := SeedUsers
+	if !cfg.DevelopmentSeeds {
+		seed = func(ctx context.Context, db *sql.DB) error {
+			return SeedCloudAdmin(ctx, db, cfg.BootstrapAdminPassword)
+		}
+	}
+	if err := migrate(ctx, db, seed); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -51,9 +60,12 @@ func Open(ctx context.Context, cfg Config) (*sql.DB, error) {
 // IMPORTANT: the development database contains existing data.
 // Do not DROP/TRUNCATE/recreate users or overwrite existing user identity/auth data.
 func Migrate(ctx context.Context, db *sql.DB) error {
-	statements := []string{
-		`SET statement_timeout = '5000ms'`,
+	return migrate(ctx, db, SeedUsers)
+}
 
+// migrate keeps the original schema and takes an explicit user-seeding policy.
+func migrate(ctx context.Context, db *sql.DB, seed func(context.Context, *sql.DB) error) error {
+	statements := []string{
 		`CREATE TABLE IF NOT EXISTS users (
 			id SERIAL PRIMARY KEY,
 			username TEXT NOT NULL UNIQUE CHECK (length(trim(username)) > 0),
@@ -238,16 +250,31 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		)`,
 	}
 
+	// Apply the existing schema atomically and serialize concurrent server starts.
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema migration: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = '5000ms'"); err != nil {
+		return fmt.Errorf("configure migration timeout: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(781205)"); err != nil {
+		return fmt.Errorf("lock schema migration: %w", err)
+	}
 	for _, statement := range statements {
-		if _, err := db.ExecContext(ctx, statement); err != nil {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
 			return fmt.Errorf("execute migration statement: %w", err)
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema migration: %w", err)
 	}
 
 	if err := SeedEquipmentTypes(ctx, db); err != nil {
 		return err
 	}
-	if err := SeedUsers(ctx, db); err != nil {
+	if err := seed(ctx, db); err != nil {
 		return err
 	}
 

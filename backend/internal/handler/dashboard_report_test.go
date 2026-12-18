@@ -12,6 +12,7 @@ import (
 
 	dbm "github.com/wrnxc/inventory-service/internal/db"
 	"github.com/wrnxc/inventory-service/internal/testutil"
+	"github.com/wrnxc/inventory-service/internal/timeutil"
 )
 
 func TestDashboardReportsAndActivityLogs(t *testing.T) {
@@ -203,7 +204,7 @@ func TestDashboardReportsAndActivityLogs(t *testing.T) {
 			t.Fatalf("expected stock report to include current stock equipment; body=%s", wideBody)
 		}
 
-		yesterday := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
+		yesterday := time.Now().In(timeutil.Bangkok).AddDate(0, 0, -1).Format("2006-01-02")
 		filteredBody := get(t, router, "/api/v1/reports?type=stock&from="+yesterday+"&to="+yesterday, cookies["admin"])
 		if strings.Contains(filteredBody, "DASH-STOCK-1") {
 			t.Fatalf("expected date filter to exclude today's equipment when range is yesterday; body=%s", filteredBody)
@@ -217,7 +218,16 @@ func TestDashboardReportsAndActivityLogs(t *testing.T) {
 
 	t.Run("activity logs are returned newest first", func(t *testing.T) {
 		_, router, cookies := newTestEnv(t)
-		body := get(t, router, "/api/v1/activity-logs", cookies["active-user"])
+		denied := performCookieRequest(t, router, http.MethodGet, "/api/v1/activity-logs", cookies["active-user"])
+		if denied.Code != http.StatusForbidden {
+			t.Fatalf("expected User activity log access to be forbidden, got %d", denied.Code)
+		}
+		body := get(t, router, "/api/v1/activity-logs", cookies["admin"])
+		systemLogin := performJSONRequest(t, router, http.MethodPost, "/api/v1/login", map[string]string{"username": "systemadmin", "password": "system123"})
+		if systemLogin.Code != http.StatusOK {
+			t.Fatalf("System Admin login failed: %d", systemLogin.Code)
+		}
+		get(t, router, "/api/v1/activity-logs", firstSessionCookie(t, systemLogin))
 
 		var logs []struct {
 			Action string `json:"action"`

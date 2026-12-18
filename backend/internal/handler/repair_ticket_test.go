@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -104,6 +105,119 @@ func TestRepairTicketLifecycle(t *testing.T) {
 		router.ServeHTTP(detailW, detailReq)
 		if detailW.Code != http.StatusOK {
 			t.Fatalf("expected status %d for get repair ticket, got %d; body=%s", http.StatusOK, detailW.Code, strings.TrimSpace(detailW.Body.String()))
+		}
+	})
+
+	t.Run("users only see their own repair tickets while admins see all", func(t *testing.T) {
+		db, router := newTestEnv(t)
+
+		otherHash := mustHashPassword(t, "other-password")
+		if _, err := db.ExecContext(context.Background(), `
+			INSERT INTO users (username, password_hash, role, is_active)
+			VALUES ('other-user', $1, 'user', TRUE)
+		`, otherHash); err != nil {
+			t.Fatalf("insert other user: %v", err)
+		}
+
+		var typeID int
+		if err := db.QueryRowContext(context.Background(), `SELECT id FROM equipment_types WHERE name = $1 LIMIT 1`, "Notebook").Scan(&typeID); err != nil {
+			t.Fatalf("lookup equipment type: %v", err)
+		}
+		var secondEquipmentID int
+		if err := db.QueryRowContext(context.Background(), `
+			INSERT INTO equipment (type_id, product_name, asset_name, status)
+			VALUES ($1, 'HP Test', 'REPAIR-TEST-OTHER', 'ในคลัง') RETURNING id
+		`, typeID).Scan(&secondEquipmentID); err != nil {
+			t.Fatalf("insert second equipment: %v", err)
+		}
+
+		loginUser := performJSONRequest(t, router, http.MethodPost, "/api/v1/login", map[string]string{"username": "active-user", "password": "correct-password"})
+		if loginUser.Code != http.StatusOK {
+			t.Fatalf("login active user: %d %s", loginUser.Code, loginUser.Body.String())
+		}
+		userCookie := firstSessionCookie(t, loginUser)
+
+		loginOther := performJSONRequest(t, router, http.MethodPost, "/api/v1/login", map[string]string{"username": "other-user", "password": "other-password"})
+		if loginOther.Code != http.StatusOK {
+			t.Fatalf("login other user: %d %s", loginOther.Code, loginOther.Body.String())
+		}
+		otherCookie := firstSessionCookie(t, loginOther)
+
+		createTicket := func(cookie *http.Cookie, equipmentID int, issue string) int {
+			t.Helper()
+			payload, _ := json.Marshal(map[string]any{"equipment_id": equipmentID, "issue_description": issue, "urgency": "normal"})
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/repair-tickets", bytes.NewReader(payload))
+			req.AddCookie(cookie)
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+			if w.Code != http.StatusCreated {
+				t.Fatalf("create ticket failed: %d %s", w.Code, w.Body.String())
+			}
+			var result struct {
+				ID int `json:"id"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+				t.Fatalf("decode created ticket: %v", err)
+			}
+			return result.ID
+		}
+
+		userTicketID := createTicket(userCookie, 1, "แจ้งซ่อมของ active-user")
+		otherTicketID := createTicket(otherCookie, secondEquipmentID, "แจ้งซ่อมของ other-user")
+
+		listForCookie := func(cookie *http.Cookie) []struct {
+			ID         int `json:"id"`
+			ReporterID int `json:"reporter_id"`
+		} {
+			t.Helper()
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/repair-tickets", nil)
+			req.AddCookie(cookie)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+			if w.Code != http.StatusOK {
+				t.Fatalf("list tickets: %d %s", w.Code, w.Body.String())
+			}
+			var items []struct {
+				ID         int `json:"id"`
+				ReporterID int `json:"reporter_id"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &items); err != nil {
+				t.Fatalf("decode ticket list: %v", err)
+			}
+			return items
+		}
+
+		userItems := listForCookie(userCookie)
+		if len(userItems) != 1 || userItems[0].ID != userTicketID {
+			t.Fatalf("active-user should see only own ticket %d, got %+v", userTicketID, userItems)
+		}
+		otherItems := listForCookie(otherCookie)
+		if len(otherItems) != 1 || otherItems[0].ID != otherTicketID {
+			t.Fatalf("other-user should see only own ticket %d, got %+v", otherTicketID, otherItems)
+		}
+
+		// User must not be able to read another user's ticket by guessing its ID.
+		otherDetailReq := httptest.NewRequest(http.MethodGet, "/api/v1/repair-tickets/"+strconv.Itoa(otherTicketID), nil)
+		otherDetailReq.AddCookie(userCookie)
+		otherDetailW := httptest.NewRecorder()
+		router.ServeHTTP(otherDetailW, otherDetailReq)
+		if otherDetailW.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 for another user's ticket detail, got %d: %s", otherDetailW.Code, otherDetailW.Body.String())
+		}
+
+		adminLogin := performJSONRequest(t, router, http.MethodPost, "/api/v1/login", map[string]string{"username": "admin", "password": "admin-password"})
+		adminCookie := firstSessionCookie(t, adminLogin)
+		adminItems := listForCookie(adminCookie)
+		if len(adminItems) != 2 {
+			t.Fatalf("admin should see both tickets, got %+v", adminItems)
+		}
+		adminDetailReq := httptest.NewRequest(http.MethodGet, "/api/v1/repair-tickets/"+strconv.Itoa(otherTicketID), nil)
+		adminDetailReq.AddCookie(adminCookie)
+		adminDetailW := httptest.NewRecorder()
+		router.ServeHTTP(adminDetailW, adminDetailReq)
+		if adminDetailW.Code != http.StatusOK {
+			t.Fatalf("admin should be able to read another user's ticket, got %d: %s", adminDetailW.Code, adminDetailW.Body.String())
 		}
 	})
 
@@ -226,7 +340,7 @@ func TestRepairTicketLifecycle(t *testing.T) {
 		}
 	})
 
-	t.Run("activity logs include create and status update actions", func(t *testing.T) {
+	t.Run("repair activity logs are visible only to administrators", func(t *testing.T) {
 		_, router := newTestEnv(t)
 		userLogin := performJSONRequest(t, router, http.MethodPost, "/api/v1/login", map[string]string{"username": "active-user", "password": "correct-password"})
 		userCookie := firstSessionCookie(t, userLogin)
@@ -253,8 +367,23 @@ func TestRepairTicketLifecycle(t *testing.T) {
 		logsReq.AddCookie(userCookie)
 		logsW := httptest.NewRecorder()
 		router.ServeHTTP(logsW, logsReq)
-		if logsW.Code != http.StatusOK {
-			t.Fatalf("expected status %d for activity logs, got %d; body=%s", http.StatusOK, logsW.Code, strings.TrimSpace(logsW.Body.String()))
+		if logsW.Code != http.StatusForbidden {
+			t.Fatalf("expected User to receive 403 for activity logs, got %d", logsW.Code)
+		}
+		adminLogin := performJSONRequest(t, router, http.MethodPost, "/api/v1/login", map[string]string{"username": "admin", "password": "admin-password"})
+		if adminLogin.Code != http.StatusOK {
+			t.Fatalf("admin login: %d", adminLogin.Code)
+		}
+		adminReq := httptest.NewRequest(http.MethodGet, "/api/v1/activity-logs", nil)
+		adminReq.AddCookie(firstSessionCookie(t, adminLogin))
+		adminW := httptest.NewRecorder()
+		router.ServeHTTP(adminW, adminReq)
+		if adminW.Code != http.StatusOK {
+			t.Fatalf("expected admin activity logs status 200, got %d", adminW.Code)
+		}
+		var logs []map[string]any
+		if err := json.Unmarshal(adminW.Body.Bytes(), &logs); err != nil || len(logs) == 0 {
+			t.Fatalf("expected nonempty activity logs; err=%v", err)
 		}
 	})
 }

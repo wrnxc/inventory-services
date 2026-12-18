@@ -1,9 +1,9 @@
 package handler
 
 import (
-	"log"
 	"database/sql"
 	"github.com/wrnxc/inventory-service/internal/repo"
+	"log"
 	"net/http"
 	"strconv"
 
@@ -27,6 +27,12 @@ type repairTicketStatusUpdateRequest struct {
 
 func ListRepairTicketsHandler(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		user, ok := CurrentUser(c)
+		if !ok {
+			WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "missing session")
+			return
+		}
+
 		var equipmentID *int
 		if raw := c.Query("equipment_id"); raw != "" {
 			value, err := strconv.Atoi(raw)
@@ -37,7 +43,7 @@ func ListRepairTicketsHandler(db *sql.DB) gin.HandlerFunc {
 			equipmentID = &value
 		}
 
-		items, err := service.ListRepairTickets(c.Request.Context(), db, c.Query("status"), equipmentID)
+		items, err := service.ListRepairTickets(c.Request.Context(), db, user.ID, user.Role, c.Query("status"), equipmentID)
 		if err != nil {
 			writeAppError(c, err)
 			return
@@ -48,13 +54,19 @@ func ListRepairTicketsHandler(db *sql.DB) gin.HandlerFunc {
 
 func GetRepairTicketHandler(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		user, ok := CurrentUser(c)
+		if !ok {
+			WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "missing session")
+			return
+		}
+
 		id, err := strconv.Atoi(c.Param("id"))
 		if err != nil {
 			WriteError(c, http.StatusNotFound, "REPAIR_TICKET_NOT_FOUND", "repair ticket not found")
 			return
 		}
 
-		item, err := service.GetRepairTicket(c.Request.Context(), db, id)
+		item, err := service.GetRepairTicket(c.Request.Context(), db, user.ID, user.Role, id)
 		if err != nil {
 			writeAppError(c, err)
 			return
@@ -127,6 +139,15 @@ func UpdateRepairTicketStatusHandler(db *sql.DB) gin.HandlerFunc {
 
 func ListActivityLogsHandler(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		user, ok := CurrentUser(c)
+		if !ok {
+			WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "missing session")
+			return
+		}
+		if user.Role != "admin" && user.Role != "system_admin" {
+			WriteError(c, http.StatusForbidden, "FORBIDDEN", "only admin or system admin can view activity logs")
+			return
+		}
 		items, err := service.ListActivityLogs(c.Request.Context(), db)
 		if err != nil {
 			writeAppError(c, err)

@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatThaiDateTime } from '../../utils/dateFormatter';
 
 import {
   ArrowUpTrayIcon,
@@ -70,15 +71,7 @@ function getImportStatus(item) {
 }
 
 function formatImportDate(value) {
-  if (!value) return '-';
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return '-';
-  }
-
-  return date.toLocaleString('th-TH');
+  return formatThaiDateTime(value);
 }
 
 function ImportHistoryTable({

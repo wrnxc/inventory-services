@@ -133,7 +133,7 @@ func GetReport(ctx context.Context, db *sql.DB, reportType string, from, to *tim
 		query += " AND " + dateColumn + " >= $" + fmt.Sprintf("%d", len(args))
 	}
 	if to != nil {
-		args = append(args, to.Add(24*time.Hour))
+		args = append(args, to.AddDate(0, 0, 1))
 		query += " AND " + dateColumn + " < $" + fmt.Sprintf("%d", len(args))
 	}
 	query += " ORDER BY " + dateColumn + " DESC"

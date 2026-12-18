@@ -1,0 +1,14 @@
+# Credentials
+.env
+.env.*
+!.env.example
+*.dump
+*.backup
+*.pem
+*.key
+# Local Go artifacts
+/app
+/server
+*.exe
+*.test
+coverage.out

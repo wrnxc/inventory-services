@@ -103,8 +103,14 @@ func CreateRepairTicket(ctx context.Context, db *sql.DB, actorUserID int, role s
 	}
 	return fromRepoRepairTicket(created), nil
 }
-func ListRepairTickets(ctx context.Context, db *sql.DB, status string, equipmentID *int) ([]RepairTicket, error) {
-	rows, err := repo.ListRepairTickets(ctx, db, status, equipmentID)
+func ListRepairTickets(ctx context.Context, db *sql.DB, actorUserID int, role, status string, equipmentID *int) ([]RepairTicket, error) {
+	var reporterID *int
+	if role == "user" {
+		reporterID = &actorUserID
+	} else if role != "admin" && role != "system_admin" {
+		return nil, NewAppError(403, "FORBIDDEN", "role cannot view repair tickets")
+	}
+	rows, err := repo.ListRepairTickets(ctx, db, status, equipmentID, reporterID)
 	if err != nil {
 		return nil, err
 	}
@@ -114,8 +120,14 @@ func ListRepairTickets(ctx context.Context, db *sql.DB, status string, equipment
 	}
 	return items, nil
 }
-func GetRepairTicket(ctx context.Context, db *sql.DB, id int) (*RepairTicket, error) {
-	item, err := repo.GetRepairTicketByID(ctx, db, id)
+func GetRepairTicket(ctx context.Context, db *sql.DB, actorUserID int, role string, id int) (*RepairTicket, error) {
+	var reporterID *int
+	if role == "user" {
+		reporterID = &actorUserID
+	} else if role != "admin" && role != "system_admin" {
+		return nil, NewAppError(403, "FORBIDDEN", "role cannot view repair tickets")
+	}
+	item, err := repo.GetRepairTicketByID(ctx, db, id, reporterID)
 	if err != nil {
 		if err == repo.ErrRepairTicketNotFound {
 			return nil, NewAppError(404, "REPAIR_TICKET_NOT_FOUND", "repair ticket not found")

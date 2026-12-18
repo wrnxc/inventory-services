@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/wrnxc/inventory-service/internal/repo"
+	"github.com/wrnxc/inventory-service/internal/timeutil"
 )
 
 var validReportTypes = map[string]bool{
@@ -46,7 +47,7 @@ func parseReportDate(value string) (*time.Time, error) {
 	if value == "" {
 		return nil, nil
 	}
-	parsed, err := time.Parse("2006-01-02", value)
+	parsed, err := time.ParseInLocation("2006-01-02", value, timeutil.Bangkok)
 	if err != nil {
 		return nil, err
 	}

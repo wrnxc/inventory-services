@@ -20,6 +20,7 @@ import {
   statusMeta,
   urgencyMeta,
 } from '../components/table/RepairTicketTable';
+import { formatThaiDateTime } from '../utils/dateFormatter';
 const DEFAULT_FORM = {
   borrower_emp_id: '',
   equipment_id: '',
@@ -859,7 +860,7 @@ function CreateRepairDialog({
                     });
                   }
                 }}
-                placeholder="อธิบายอาการ เช่น เปิดไม่ติด, จอไม่แสดงผล"
+                placeholder="อาการที่พบ"
                 rows={4}
                 disabled={submitting}
                 className={[
@@ -963,7 +964,7 @@ function ViewRepairDialog({ request, equipment, canManageRepair, actionMode = fa
           <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-600">วันที่แจ้ง</label>
-              <input type="text" value={formatThaiDate(request.reported_at || request.created_at) || '-'} readOnly className={readOnlyInput} />
+              <input type="text" value={formatThaiDateTime(request.reported_at || request.created_at)} readOnly className={readOnlyInput} />
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-600">รหัสรายการแจ้งซ่อม</label>

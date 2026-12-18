@@ -30,9 +30,15 @@ var (
 	ErrEquipmentDecommissioned   = errors.New("equipment decommissioned")
 )
 
-func GetRepairTicketByID(ctx context.Context, db *sql.DB, id int) (*RepairTicket, error) {
+func GetRepairTicketByID(ctx context.Context, db *sql.DB, id int, reporterID *int) (*RepairTicket, error) {
 	var item RepairTicket
-	if err := db.QueryRowContext(ctx, `SELECT id, equipment_id, reporter_id, issue, COALESCE(remark,''), status, created_at, updated_at, warranty_status, repair_type, repair_provider, repair_note, borrow_record_id, inspected_at, repaired_at, returned_at FROM repair_records WHERE id = $1`, id).Scan(&item.ID, &item.EquipmentID, &item.ReporterID, &item.Issue, &item.Urgency, &item.Status, &item.CreatedAt, &item.UpdatedAt, &item.WarrantyStatus, &item.RepairType, &item.RepairProvider, &item.RepairNote, &item.BorrowRecordID, &item.InspectedAt, &item.RepairedAt, &item.ReturnedAt); err != nil {
+	query := `SELECT id, equipment_id, reporter_id, issue, COALESCE(remark,''), status, created_at, updated_at, warranty_status, repair_type, repair_provider, repair_note, borrow_record_id, inspected_at, repaired_at, returned_at FROM repair_records WHERE id = $1`
+	args := []any{id}
+	if reporterID != nil {
+		query += ` AND reporter_id = $2`
+		args = append(args, *reporterID)
+	}
+	if err := db.QueryRowContext(ctx, query, args...).Scan(&item.ID, &item.EquipmentID, &item.ReporterID, &item.Issue, &item.Urgency, &item.Status, &item.CreatedAt, &item.UpdatedAt, &item.WarrantyStatus, &item.RepairType, &item.RepairProvider, &item.RepairNote, &item.BorrowRecordID, &item.InspectedAt, &item.RepairedAt, &item.ReturnedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrRepairTicketNotFound
 		}
@@ -40,10 +46,10 @@ func GetRepairTicketByID(ctx context.Context, db *sql.DB, id int) (*RepairTicket
 	}
 	return &item, nil
 }
-func ListRepairTickets(ctx context.Context, db *sql.DB, status string, equipmentID *int) ([]RepairTicket, error) {
+func ListRepairTickets(ctx context.Context, db *sql.DB, status string, equipmentID *int, reporterID *int) ([]RepairTicket, error) {
 	query := `SELECT id, equipment_id, reporter_id, issue, COALESCE(remark,''), status, created_at, updated_at, warranty_status, repair_type, repair_provider, repair_note, borrow_record_id, inspected_at, repaired_at, returned_at FROM repair_records`
 	args := make([]any, 0, 4)
-	conditions := make([]string, 0, 2)
+	conditions := make([]string, 0, 3)
 	if strings.TrimSpace(status) != "" {
 		conditions = append(conditions, "status = $"+fmt.Sprintf("%d", len(args)+1))
 		args = append(args, strings.TrimSpace(status))
@@ -51,6 +57,11 @@ func ListRepairTickets(ctx context.Context, db *sql.DB, status string, equipment
 	if equipmentID != nil && *equipmentID > 0 {
 		conditions = append(conditions, "equipment_id = $"+fmt.Sprintf("%d", len(args)+1))
 		args = append(args, *equipmentID)
+	}
+	// User เห็นเฉพาะใบแจ้งซ่อมที่ตนเองเป็นผู้แจ้ง ส่วน Admin ไม่ส่ง reporterID มา
+	if reporterID != nil {
+		conditions = append(conditions, "reporter_id = $"+fmt.Sprintf("%d", len(args)+1))
+		args = append(args, *reporterID)
 	}
 	if len(conditions) > 0 {
 		query += " WHERE " + strings.Join(conditions, " AND ")

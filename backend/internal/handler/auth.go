@@ -111,8 +111,12 @@ func LogoutHandler(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token, err := c.Cookie(sessionCookieName)
 		if err == nil && token != "" {
-			// best-effort ลบทิ้ง - ไม่ error ให้ user แม้ session จะไม่มีอยู่แล้วก็ตาม
-			_, _ = db.ExecContext(c.Request.Context(), `DELETE FROM sessions WHERE token = $1`, token)
+			// Revocation must succeed before reporting logout success.
+			// Deleting a missing session remains idempotent.
+			if _, err := db.ExecContext(c.Request.Context(), `DELETE FROM sessions WHERE token = $1`, token); err != nil {
+				WriteError(c, http.StatusInternalServerError, "INTERNAL_ERROR", "unable to revoke session")
+				return
+			}
 		}
 		clearSessionCookie(c)
 		c.JSON(http.StatusOK, gin.H{"success": true})
@@ -136,7 +140,7 @@ func RequireAuth(db *sql.DB) gin.HandlerFunc {
 			SELECT u.id, u.username, u.role, s.expires_at
 			FROM sessions s
 			JOIN users u ON u.id = s.user_id
-			WHERE s.token = $1
+			WHERE s.token = $1 AND u.is_active = TRUE
 		`, token).Scan(&user.ID, &user.Username, &user.Role, &expiresAt)
 
 		if err != nil || time.Now().After(expiresAt) {
