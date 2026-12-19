@@ -512,6 +512,13 @@ func seedAuthTables(
 			updated_at TIMESTAMPTZ
 				DEFAULT CURRENT_TIMESTAMP
 		)`,
+		`CREATE TABLE borrow_records (
+			id SERIAL PRIMARY KEY,
+			equipment_id INTEGER NOT NULL REFERENCES equipment(id),
+			borrower_name TEXT NOT NULL,
+			status TEXT NOT NULL,
+			approved_at TIMESTAMPTZ
+		)`,
 	}
 
 	for _, statement := range statements {

@@ -30,6 +30,35 @@ var (
 	ErrEquipmentDecommissioned   = errors.New("equipment decommissioned")
 )
 
+// GetNextRepairTicketID previews the next SERIAL id without advancing it.
+// The existing INSERT remains the only operation allocating a ticket id.
+func GetNextRepairTicketID(ctx context.Context, db *sql.DB) (int64, error) {
+	var sequence sql.NullString
+	// PostgreSQL returns a safely quoted, schema-qualified sequence relation.
+	// The table/column names are constants, never request parameters.
+	if err := db.QueryRowContext(ctx, `SELECT pg_get_serial_sequence('repair_records', 'id')`).Scan(&sequence); err != nil {
+		return 0, fmt.Errorf("lookup repair id sequence: %w", err)
+	}
+	if !sequence.Valid || sequence.String == "" {
+		return 0, fmt.Errorf("repair_records.id has no sequence")
+	}
+
+	var lastValue int64
+	var isCalled bool
+	if err := db.QueryRowContext(ctx, `SELECT last_value, is_called FROM `+sequence.String).Scan(&lastValue, &isCalled); err != nil {
+		return 0, fmt.Errorf("read repair id sequence: %w", err)
+	}
+
+	// repair_records.id is SERIAL (increment 1).
+	if isCalled {
+		lastValue++
+	}
+	if lastValue < 1 || lastValue > 2147483647 {
+		return 0, fmt.Errorf("repair id sequence outside SERIAL range")
+	}
+	return lastValue, nil
+}
+
 func GetRepairTicketByID(ctx context.Context, db *sql.DB, id int, reporterID *int) (*RepairTicket, error) {
 	var item RepairTicket
 	query := `SELECT id, equipment_id, reporter_id, issue, COALESCE(remark,''), status, created_at, updated_at, warranty_status, repair_type, repair_provider, repair_note, borrow_record_id, inspected_at, repaired_at, returned_at FROM repair_records WHERE id = $1`

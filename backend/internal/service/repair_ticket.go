@@ -72,6 +72,14 @@ func fromRepoRepairTicket(item *repo.RepairTicket) *RepairTicket {
 	}
 	return &RepairTicket{ID: item.ID, EquipmentID: item.EquipmentID, ReporterID: item.ReporterID, IssueDescription: item.Issue, Urgency: item.Urgency, Status: item.Status, CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt, WarrantyStatus: repairString(item.WarrantyStatus), RepairType: repairString(item.RepairType), RepairProvider: repairString(item.RepairProvider), RepairNote: repairString(item.RepairNote), BorrowRecordID: repairID(item.BorrowRecordID), InspectedAt: repairTime(item.InspectedAt), RepairedAt: repairTime(item.RepairedAt), ReturnedAt: repairTime(item.ReturnedAt)}
 }
+func GetNextRepairTicketID(ctx context.Context, db *sql.DB, role string) (int64, error) {
+	// Same permission as CreateRepairTicket.
+	if role != "user" {
+		return 0, NewAppError(403, "FORBIDDEN", "only user can create repair tickets")
+	}
+	return repo.GetNextRepairTicketID(ctx, db)
+}
+
 func CreateRepairTicket(ctx context.Context, db *sql.DB, actorUserID int, role string, input RepairTicketInput) (*RepairTicket, error) {
 	if role != "user" {
 		return nil, NewAppError(403, "FORBIDDEN", "only user can create repair tickets")

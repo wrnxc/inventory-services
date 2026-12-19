@@ -104,10 +104,8 @@ function EquipmentTable({
 
             const { Icon: TypeIcon } = getTypeVisual(item.type_name);
 
-            // บรรทัดรองใต้ชื่อสินค้า (ฟอร์มไม่มีช่อง Model จึงใช้ Asset Tag)
-            const model = item.model || item.asset_tag || '';
-            const holder = item.username || '';
-            const location = [item.location, item.site].filter(Boolean).join(' · ');
+            // ชื่อผู้ขอเบิกจากรายการที่ยังมีผล (fallback สำหรับ API รุ่นเดิม)
+            const holder = item.current_holder ?? (item.status === 'กำลังใช้งาน' ? item.username || '' : '');
 
             return (
               <tr

@@ -58,6 +58,7 @@ type Equipment struct {
 	Budget               string    `json:"budget"`
 	Remark               string    `json:"remark"`
 	Username             string    `json:"username"`
+	CurrentHolder        string    `json:"current_holder"`
 	ReqNo                string    `json:"req_no"`
 	Status               string    `json:"status"`
 	CreatedAt            time.Time `json:"created_at"`
@@ -129,6 +130,7 @@ func fromRepoEquipment(r repo.Equipment) Equipment {
 		Budget:               r.Budget.String,
 		Remark:               r.Remark.String,
 		Username:             r.Username.String,
+		CurrentHolder:        r.CurrentHolder.String,
 		ReqNo:                r.ReqNo.String,
 		Status:               r.Status,
 		CreatedAt:            r.CreatedAt,

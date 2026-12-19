@@ -15,6 +15,10 @@ func NewRouter(db *sql.DB) *gin.Engine {
 // NewRouterWithOrigins preserves all routes and restricts credentialed CORS.
 func NewRouterWithOrigins(db *sql.DB, origins []string) *gin.Engine {
 	router := gin.Default()
+	// Do not trust client-supplied forwarded IP headers by default.
+	if err := router.SetTrustedProxies(nil); err != nil {
+		panic(err)
+	}
 
 	router.Use(cors.New(cors.Config{
 		AllowOrigins: origins,
@@ -58,6 +62,7 @@ func NewRouterWithOrigins(db *sql.DB, origins []string) *gin.Engine {
 
 		api.GET("/repair-tickets", ListRepairTicketsHandler(db))
 		api.POST("/repair-tickets", CreateRepairTicketHandler(db))
+		api.GET("/repair-tickets/next-ticket-no", GetNextRepairTicketIDHandler(db))
 		api.GET("/repair-tickets/:id", GetRepairTicketHandler(db))
 		api.PUT("/repair-tickets/:id/status", UpdateRepairTicketStatusHandler(db))
 		api.GET("/activity-logs", ListActivityLogsHandler(db))

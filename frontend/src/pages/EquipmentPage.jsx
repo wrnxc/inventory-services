@@ -115,7 +115,7 @@ function EquipmentPage({
           item.product_name,
           item.asset_tag,
           item.asset_serial_no,
-          item.username,
+          item.current_holder ?? (item.status === 'กำลังใช้งาน' ? item.username : ''),
           item.location,
           item.site,
           item.assigned_to_department,

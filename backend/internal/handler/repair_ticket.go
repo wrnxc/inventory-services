@@ -52,6 +52,23 @@ func ListRepairTicketsHandler(db *sql.DB) gin.HandlerFunc {
 	}
 }
 
+func GetNextRepairTicketIDHandler(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		user, ok := CurrentUser(c)
+		if !ok {
+			WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "missing session")
+			return
+		}
+		id, err := service.GetNextRepairTicketID(c.Request.Context(), db, user.Role)
+		if err != nil {
+			writeAppError(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"next_id": id})
+	}
+}
+
 func GetRepairTicketHandler(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := CurrentUser(c)

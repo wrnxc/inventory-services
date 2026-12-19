@@ -21,6 +21,7 @@ import {
   urgencyMeta,
 } from '../components/table/RepairTicketTable';
 import { formatThaiDateTime } from '../utils/dateFormatter';
+import { getNextRepairTicketId } from '../api/repairClient';
 const DEFAULT_FORM = {
   borrower_emp_id: '',
   equipment_id: '',
@@ -562,6 +563,38 @@ function CreateRepairDialog({
   const [form, setForm] = useState(DEFAULT_FORM);
   const [formErrors, setFormErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
+  const [previewRepairId, setPreviewRepairId] = useState(null);
+  const [loadingRepairId, setLoadingRepairId] = useState(true);
+  const [repairIdError, setRepairIdError] = useState('');
+  const [previewAttempt, setPreviewAttempt] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadNextRepairId() {
+      setLoadingRepairId(true);
+      setRepairIdError('');
+      setPreviewRepairId(null);
+      try {
+        const data = await getNextRepairTicketId();
+        const id = data?.next_id;
+        if (!Number.isSafeInteger(id) || id <= 0) {
+          throw new Error('Invalid repair ticket ID');
+        }
+        if (!cancelled) setPreviewRepairId(id);
+      } catch (error) {
+        if (!cancelled) {
+          setRepairIdError('ไม่สามารถโหลดรหัสแจ้งซ่อมได้');
+        }
+      } finally {
+        if (!cancelled) setLoadingRepairId(false);
+      }
+    }
+
+    loadNextRepairId();
+    return () => { cancelled = true; };
+  }, [previewAttempt]);
+
   /*
    * เอาเฉพาะรายการเบิกที่อุปกรณ์ยังอยู่กับ employee
    */
@@ -685,6 +718,8 @@ function CreateRepairDialog({
         urgency: form.urgency,
       });
     } catch (submitErr) {
+      // A failed insert may consume a sequence value; refresh the preview.
+      setPreviewAttempt((attempt) => attempt + 1);
       setSubmitError(
         submitErr?.message ||
         'ไม่สามารถสร้างรายการแจ้งซ่อมได้',
@@ -740,15 +775,31 @@ function CreateRepairDialog({
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-zinc-600">
+                <label htmlFor="repair-ticket-preview" className="mb-1.5 block text-xs font-medium text-zinc-600">
                   รหัสรายการแจ้งซ่อม
                 </label>
                 <input
+                  id="repair-ticket-preview"
                   type="text"
-                  value={formatRepairTicketCode(null)}
+                  value={formatRepairTicketCode(previewRepairId)}
+                  placeholder={loadingRepairId ? 'กำลังโหลดรหัส...' : 'ระบบจะกำหนดรหัสเมื่อบันทึก'}
+                  aria-busy={loadingRepairId}
                   readOnly
-                  className={`${inputClass(false)} cursor-default bg-zinc-50 text-zinc-500`}
+                  className={`${inputClass(Boolean(repairIdError))} cursor-default bg-zinc-50 text-zinc-500`}
                 />
+                {repairIdError && (
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-red-600">
+                    <span role="status">{repairIdError}</span>
+                    <button
+                      type="button"
+                      disabled={submitting || loadingRepairId}
+                      onClick={() => setPreviewAttempt((attempt) => attempt + 1)}
+                      className="underline disabled:opacity-50"
+                    >
+                      โหลดใหม่
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
             {/* Employee */}
@@ -970,6 +1021,20 @@ function ViewRepairDialog({ request, equipment, canManageRepair, actionMode = fa
               <label className="mb-1.5 block text-xs font-medium text-zinc-600">รหัสรายการแจ้งซ่อม</label>
               <input type="text" value={formatRepairTicketCode(request.id)} readOnly className={readOnlyInput} />
             </div>
+            {request.status === 'ส่งคืนแล้ว' && (
+              <div>
+                <label htmlFor="repair-returned-at" className="mb-1.5 block text-xs font-medium text-zinc-600">
+                  วันที่ส่งคืน
+                </label>
+                <input
+                  id="repair-returned-at"
+                  type="text"
+                  value={formatThaiDateTime(request.returned_at, '-')}
+                  readOnly
+                  className={readOnlyInput}
+                />
+              </div>
+            )}
           </div>
           <div className="mb-4">
             <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-zinc-600">ผู้แจ้ง / ผู้ใช้งานอุปกรณ์</label>

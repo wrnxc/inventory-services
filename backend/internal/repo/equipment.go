@@ -26,6 +26,7 @@ type Equipment struct {
 	Budget               sql.NullString
 	Remark               sql.NullString
 	Username             sql.NullString
+	CurrentHolder        sql.NullString
 	ReqNo                sql.NullString
 	Status               string
 	CreatedAt            time.Time
@@ -239,6 +240,17 @@ func ListEquipment(ctx context.Context, db *sql.DB) ([]Equipment, error) {
 			e.budget,
 			e.remark,
 			e.username,
+			COALESCE(
+				(
+					SELECT br.borrower_name
+					FROM borrow_records br
+					WHERE br.equipment_id = e.id
+					  AND br.status IN ('อนุมัติ', 'เกินกำหนดคืน', 'รอตรวจรับคืน')
+					ORDER BY br.approved_at DESC NULLS LAST, br.id DESC
+					LIMIT 1
+				),
+				CASE WHEN e.status = 'กำลังใช้งาน' THEN NULLIF(BTRIM(e.username), '') END
+			) AS current_holder,
 			e.req_no,
 			e.status,
 			e.created_at,
@@ -272,6 +284,7 @@ func ListEquipment(ctx context.Context, db *sql.DB) ([]Equipment, error) {
 			&item.Budget,
 			&item.Remark,
 			&item.Username,
+			&item.CurrentHolder,
 			&item.ReqNo,
 			&item.Status,
 			&item.CreatedAt,

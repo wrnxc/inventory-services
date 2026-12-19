@@ -1,6 +1,6 @@
 import React from 'react';
 import { formatThaiDateTime } from '../../utils/dateFormatter';
-import { ArchiveBoxIcon, ClipboardDocumentListIcon } from '@heroicons/react/24/outline';
+import { ClipboardDocumentListIcon } from '@heroicons/react/24/outline';
 
 const STATUS_META = {
     'ส่งซ่อม': { label: 'รอตรวจสอบ', badge: 'bg-amber-50 text-amber-700' },
@@ -52,7 +52,13 @@ export default function RepairTicketTable({ items = [], equipmentById = new Map(
         const reporter = ticket.borrower_name || ticket.reported_by || ticket.reporter_name || ticket.created_by_name;
         const metaParts = [reporter ? `ผู้แจ้ง: ${reporter}` : null, ticket.emp_id ? `Emp.ID: ${ticket.emp_id}` : null, formatThaiDateTime(ticket.created_at || ticket.reported_at, null), ticket.issue_description || ticket.issue].filter(Boolean);
         return <div key={ticket.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-white px-3.5 py-3 transition hover:border-zinc-300 ${isDone ? 'opacity-60' : ''}`}>
-            <div className="flex items-center gap-3"><div><p className="flex flex-wrap items-center gap-x-1 text-[13px] font-medium text-zinc-600"><span className="text-[15px] font-medium text-zinc-900">{formatRepairTicketCode(ticket.id)} ·</span><span>{title}</span>{['high', 'critical'].includes(ticket.urgency) && <span className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${urgency.badge}`}>{urgency.label}</span>}</p><p className="mt-0.5 text-xs text-zinc-500">{metaParts.join(' · ') || '—'}</p></div></div>
+            <div className="flex items-center gap-3"><div><p className="flex flex-wrap items-center gap-x-1 text-[13px] font-medium text-zinc-600"><span className="text-[15px] font-medium text-zinc-900">{formatRepairTicketCode(ticket.id)} ·</span><span>{title}</span>{['high', 'critical'].includes(ticket.urgency) && <span className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${urgency.badge}`}>{urgency.label}</span>}</p><p className="mt-0.5 text-xs text-zinc-500">{metaParts.join(' · ') || '—'}</p>
+                {ticket.status === 'ส่งคืนแล้ว' && (
+                    <p className="mt-1 text-xs font-medium text-emerald-700">
+                        วันที่ส่งคืน: {formatThaiDateTime(ticket.returned_at, '-')}
+                    </p>
+                )}
+            </div></div>
             <div className="flex flex-wrap items-center gap-2"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${meta.badge}`}>{meta.label}{ticket.repair_type ? ` (${ticket.repair_type})` : ""}</span><button type="button" onClick={() => onView?.(ticket)} className="h-[30px] rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 hover:text-zinc-800">ดูรายละเอียด</button>{canManageRepair && transition && <button type="button" onClick={() => onView?.(ticket, 'action')} className="h-[30px] rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50">{transition.actionLabel}</button>}</div>
         </div>;
     })}</div>;

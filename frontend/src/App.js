@@ -79,7 +79,7 @@ function App() {
             sessionState === 'checking' ? (
               <div>Checking session...</div>
             ) : sessionState === 'authenticated' ? (
-              <Navigate to="/equipment" replace />
+              <Navigate to="/dashboard" replace />
             ) : (
               <LoginPage
                 onLoginSuccess={handleLoginSuccess}
@@ -118,25 +118,40 @@ function App() {
               <RepairTicketPage user={currentUser} />
             }
           />
+
           <Route
             path="/dashboard"
-            element={<DashboardPage user={currentUser} />}
+            element={
+              <DashboardPage user={currentUser} />
+            }
           />
+
           <Route
             path="/report"
-            element={<ReportPage user={currentUser} />}
+            element={
+              <ReportPage user={currentUser} />
+            }
           />
+
           <Route
             path="/import-data"
-            element={<ImportPage user={currentUser} />}
+            element={
+              <ImportPage user={currentUser} />
+            }
           />
+
           <Route
             path="/activity-logs"
-            element={<ActivityLogPage user={currentUser} />}
+            element={
+              <ActivityLogPage user={currentUser} />
+            }
           />
+
           <Route
             path="/usermanagement"
-            element={<UserManagementPage user={currentUser} />}
+            element={
+              <UserManagementPage user={currentUser} />
+            }
           />
         </Route>
 
@@ -146,7 +161,7 @@ function App() {
             sessionState === 'checking' ? (
               <div>Checking session...</div>
             ) : sessionState === 'authenticated' ? (
-              <Navigate to="/equipment" replace />
+              <Navigate to="/dashboard" replace />
             ) : (
               <Navigate to="/login" replace />
             )
@@ -162,4 +177,4 @@ function App() {
   );
 }
 
-export default App; 
+export default App;

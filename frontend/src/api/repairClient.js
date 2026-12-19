@@ -24,6 +24,10 @@ async function request(path, { method = 'GET', body, headers } = {}) {
   return response.json();
 }
 
+export async function getNextRepairTicketId() {
+  return request('/repair-tickets/next-ticket-no');
+}
+
 export async function listRepairTickets(params = {}) {
   const query = new URLSearchParams();
 

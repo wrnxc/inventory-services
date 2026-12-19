@@ -77,6 +77,14 @@ func TestEquipmentCreateListAndPermissionRules(t *testing.T) {
 				DEFAULT CURRENT_TIMESTAMP
 		)`,
 
+		`CREATE TABLE borrow_records (
+			id SERIAL PRIMARY KEY,
+			equipment_id INTEGER NOT NULL REFERENCES equipment(id),
+			borrower_name TEXT NOT NULL,
+			status TEXT NOT NULL,
+			approved_at TIMESTAMPTZ
+		)`,
+
 		`CREATE TABLE activity_logs (
 			id SERIAL PRIMARY KEY,
 			user_id INTEGER NOT NULL,
@@ -264,6 +272,47 @@ func TestEquipmentCreateListAndPermissionRules(t *testing.T) {
 			items[0].AssetName,
 		)
 	}
+
+	// Check that listing derives the holder from the active loan without
+	// overwriting the manually imported username stored in equipment.
+	assertHolder := func(want string) {
+		t.Helper()
+		rows, err := ListEquipment(ctx, dbConn)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("list holder: rows=%d err=%v", len(rows), err)
+		}
+		if rows[0].CurrentHolder != want || rows[0].Username != "somchai.p" {
+			t.Fatalf("holder=%q want=%q; saved username=%q", rows[0].CurrentHolder, want, rows[0].Username)
+		}
+	}
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := dbConn.ExecContext(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertHolder("") // in stock, not showing the manually stored name
+	exec(`INSERT INTO borrow_records (equipment_id, borrower_name, status) VALUES ($1,'Patcharee','รออนุมัติ')`, created.ID)
+	assertHolder("") // pending is not yet a holder
+	exec(`UPDATE equipment SET status='กำลังใช้งาน' WHERE id=$1`, created.ID)
+	exec(`UPDATE borrow_records SET status='อนุมัติ', approved_at=NOW() WHERE equipment_id=$1`, created.ID)
+	assertHolder("Patcharee")
+	exec(`UPDATE borrow_records SET status='เกินกำหนดคืน' WHERE equipment_id=$1`, created.ID)
+	assertHolder("Patcharee")
+	exec(`UPDATE borrow_records SET status='รอตรวจรับคืน' WHERE equipment_id=$1`, created.ID)
+	assertHolder("Patcharee")
+	exec(`UPDATE borrow_records SET status='คืนแล้ว' WHERE equipment_id=$1`, created.ID)
+	exec(`UPDATE equipment SET status='ในคลัง' WHERE id=$1`, created.ID)
+	assertHolder("")
+	exec(`INSERT INTO borrow_records (equipment_id, borrower_name, status, approved_at) VALUES ($1,'New borrower','อนุมัติ',NOW())`, created.ID)
+	exec(`UPDATE equipment SET status='กำลังใช้งาน' WHERE id=$1`, created.ID)
+	assertHolder("New borrower")
+	exec(`UPDATE borrow_records SET status='คืนแล้ว' WHERE equipment_id=$1`, created.ID)
+	exec(`UPDATE equipment SET status='ในคลัง' WHERE id=$1`, created.ID)
+	assertHolder("")
+	exec(`DELETE FROM borrow_records WHERE equipment_id=$1`, created.ID)
+	exec(`UPDATE equipment SET status='กำลังใช้งาน' WHERE id=$1`, created.ID)
+	assertHolder("somchai.p") // manually assigned legacy data
 
 	// --------------------------------------------------
 	// Delete

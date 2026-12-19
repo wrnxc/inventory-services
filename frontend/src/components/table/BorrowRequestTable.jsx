@@ -23,10 +23,7 @@ function formatBorrowDateTime(dateStr) {
 function buildMetaLine(item) {
     const parts = [`ผู้ขอ: ${item.borrower_name}`, item.borrow_type];
 
-    if (item.status === 'คืนแล้ว') {
-        const confirmedAt = formatBorrowDateTime(item.returned_at);
-        parts.push(confirmedAt ? `รับคืน ${confirmedAt}` : 'คืนแล้ว');
-    } else if (item.status === 'รอตรวจรับคืน') {
+    if (item.status === 'รอตรวจรับคืน') {
         const submittedAt = formatBorrowDateTime(item.return_submitted_at);
         parts.push(submittedAt ? `ผู้ใช้ส่งคืน ${submittedAt}` : 'รอตรวจรับคืน');
     } else if (item.borrow_type === 'เบิกชั่วคราว' && item.return_date) {
@@ -52,7 +49,7 @@ function getStatusDisplay(status) {
         case 'เกินกำหนดคืน':
             return { label: 'เกินกำหนดคืน', className: 'bg-red-50 text-red-700' };
         case 'คืนแล้ว':
-            return { label: 'คืนแล้ว', className: 'bg-zinc-100 text-zinc-500' };
+            return { label: 'คืนแล้ว', className: 'bg-green-50 text-green-700' };
         case 'ไม่อนุมัติ':
             return { label: 'ไม่อนุมัติ', className: 'bg-zinc-100 text-zinc-500' };
         default:
@@ -148,6 +145,11 @@ function BorrowRequestTable({
                                 <p className="mt-0.5 text-xs text-zinc-500">
                                     {buildMetaLine(item)}
                                 </p>
+                                {isDone && (
+                                    <p className="mt-1 text-xs font-medium text-emerald-700">
+                                        วันที่รับคืน: {formatBorrowDateTime(item.returned_at) || '-'}
+                                    </p>
+                                )}
                             </div>
                         </div>
 
